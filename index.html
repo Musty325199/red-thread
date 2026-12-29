@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Red Thread</title>
+<meta name="theme-color" content="#14183a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Red Thread">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="src/style.css">
+</head><body>
+<canvas id="c"></canvas>
+<div id="flash"></div>
+<div id="zone"></div>
+<div id="stick"><div id="knob"></div></div>
+<div id="hud">
+  <div id="top"><div id="life"><div id="hp"></div></div><div id="meta"><span id="wave"></span><span id="weap"></span></div></div>
+  <div id="combo"></div><div id="toast"></div><div id="bars"></div>
+</div>
+<div id="pad">
+  <button data-act="scarf" id="scarfBtn">SCARF</button>
+  <button data-act="dodge" id="dodgeBtn">DODGE</button>
+  <button data-act="attack" id="hitBtn">HIT</button>
+</div>
+<div id="menu" class="screen">
+  <h1>RED<br><em>THREAD</em></h1>
+  <p>The city lost its colour.<br>You carry the last red.</p>
+  <div class="grow"></div>
+  <ul><li><b>SCARF</b> snatches weapons and pulls enemies in</li><li><b>SCARF again</b> throws the one you caught</li><li>Knock them <b>off the roof</b></li></ul>
+  <button class="go" id="play">FIGHT</button>
+  <small id="coins"></small>
+</div>
+<div id="result" class="screen dim" hidden>
+  <h2 id="rTitle"></h2><div id="rStats"></div><small id="rTotal"></small>
+  <button class="go" id="again">AGAIN</button>
+</div>
+<div id="load">Loading…</div>
+<script>
+addEventListener('error', function (e) { var l = document.getElementById('load'); if (l && !l.hidden) l.textContent = 'This phone could not start the game: ' + (e.message || 'error'); });
+</script>
+<script type="module" src="src/main.js"></script>
+</body></html>
