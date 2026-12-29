@@ -43,10 +43,13 @@
 <div id="hud">
   <div id="top"><div id="life"><div id="hp"></div></div><div id="meta"><span id="wave"></span><span id="weap"></span></div><div id="lname"></div></div>
   <button id="pauseBtn" aria-label="Pause">❚❚</button>
-  <div id="boss" hidden>THE DRAINER<i><b id="bossHp"></b></i></div>
+  <div id="boss" hidden><span id="bossName"></span><i><b id="bossHp"></b></i></div>
+  <div id="friend" hidden>FRIEND<i><b id="friendHp"></b></i></div>
+  <div id="rage"><b id="rageFill"></b></div><div id="arrows"></div>
   <div id="combo"></div><div id="toast"></div><div id="bars"></div>
 </div>
 <div id="pad">
+  <button data-act="rage" id="rageBtn" hidden><span>RAGE</span></button>
   <button data-act="scarf" id="scarfBtn"><svg viewBox="0 0 24 24"><path d="M3 15c3-8 7-8 9-4s5 5 9-2"/><path d="M17 8.5l4 .5-.5 4"/></svg><span id="scarfText">SCARF</span></button>
   <button data-act="dodge" id="dodgeBtn"><svg viewBox="0 0 24 24"><path d="M5 6l6 6-6 6"/><path d="M13 6l6 6-6 6"/></svg><span>DODGE</span></button>
   <button data-act="attack" id="hitBtn"><svg viewBox="0 0 24 24"><path d="M6 11V7.5a1.5 1.5 0 013 0V11m0-5a1.5 1.5 0 013 0v5m0-4.5a1.5 1.5 0 013 0V11m0-3a1.5 1.5 0 013 0v6c0 4-3 6-6.5 6S9 19 7 16l-3-4c-.6-1.4 1-2.5 2-1z"/></svg><span>HIT</span></button>
@@ -55,13 +58,15 @@
 <div id="home" class="screen" hidden>
   <div class="bar"><span class="pill coins">0</span><button class="icon" data-go="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button></div>
   <h1>RED<em>THREAD</em></h1>
+  <p id="rank"></p>
   <div class="grow"></div>
+  <div class="tabs three"><button class="tab" id="daily">DAILY<small id="dailySub"></small></button><button class="tab" id="rush">BOSS RUSH<small id="rushSub"></small></button><button class="tab" id="endless">ENDLESS<small id="endSub"></small></button></div>
   <button class="go" id="play">PLAY<small id="playSub"></small></button>
-  <div class="tabs"><button class="tab" data-go="levels">LEVELS</button><button class="tab" data-go="shop">WEAPONS</button><button class="tab" data-go="upgrades">UPGRADE</button><button class="tab" data-go="styles">STYLE</button></div>
+  <div class="tabs"><button class="tab" data-go="levels">LEVELS</button><button class="tab" data-go="shop">WEAPONS</button><button class="tab" data-go="upgrades">UPGRADE</button><button class="tab" data-go="styles">STYLE</button><button class="tab wide" data-go="goals">MISSIONS &amp; ACHIEVEMENTS</button></div>
 </div>
 <div id="levels" class="screen sheet" hidden>
   <div class="bar"><button class="icon" data-go="home" aria-label="Back">‹</button><h2>LEVELS</h2><span class="pill coins">0</span></div>
-  <div class="panel"><div class="list" id="levelList"></div></div>
+  <div class="panel"><div class="tabs three" id="chapters"></div><p class="tiny" id="fresh"></p><div class="list" id="levelList"></div></div>
 </div>
 <div id="shop" class="screen sheet" hidden>
   <div class="bar"><button class="icon" data-go="home" aria-label="Back">‹</button><h2>WEAPONS</h2><span class="pill coins">0</span></div>
@@ -75,13 +80,17 @@
   <div class="bar"><button class="icon" data-go="home" aria-label="Back">‹</button><h2>STYLE</h2><span class="pill coins">0</span></div>
   <div class="panel"><div class="list" id="styleList"></div></div>
 </div>
+<div id="goals" class="screen sheet" hidden>
+  <div class="bar"><button class="icon" data-go="home" aria-label="Back">‹</button><h2>GOALS</h2><span class="pill coins">0</span></div>
+  <div class="panel"><div class="list" id="goalList"></div></div>
+</div>
 <div id="settings" class="screen sheet" hidden>
   <div class="bar"><button class="icon" data-go="home" aria-label="Back">‹</button><h2>SETTINGS</h2><span class="pill coins">0</span></div>
-  <div class="panel"><div class="list"><button class="card switch" id="set-sound" data-set="sound"><span><b>Sound effects</b><small>Hits, scarf and crashes</small></span><em></em></button><button class="card switch" id="set-music" data-set="music"><span><b>Music</b><small>Plays at home and in fights</small></span><em></em></button><button class="card switch" id="set-buzz" data-set="buzz"><span><b>Vibration</b><small>Shakes on big moments</small></span><em></em></button><button class="card switch" id="set-lefty" data-set="lefty"><span><b>Left-handed</b><small>Buttons on the left</small></span><em></em></button>
+  <div class="panel"><div class="list"><button class="card" data-set="difficulty"><span><b>Difficulty</b><small>Tap to change. Hard pays more coins</small></span><em id="diffName"></em></button><button class="card switch" id="set-sound" data-set="sound"><span><b>Sound effects</b><small>Hits, scarf and crashes</small></span><em></em></button><button class="card switch" id="set-music" data-set="music"><span><b>Music</b><small>Plays at home and in fights</small></span><em></em></button><button class="card switch" id="set-buzz" data-set="buzz"><span><b>Vibration</b><small>Shakes on big moments</small></span><em></em></button><button class="card switch" id="set-lefty" data-set="lefty"><span><b>Left-handed</b><small>Buttons on the left</small></span><em></em></button>
   <p style="font-size:12px;opacity:.7;padding:8px">No sound? Turn your phone volume up, then tap the screen once.</p></div></div>
 </div>
 <div id="pause" class="screen dim" hidden>
-  <h2>PAUSED</h2>
+  <h2>PAUSED</h2><p class="tiny" id="pauseGoals"></p>
   <button class="go" id="resume">RESUME</button>
   <button class="go ghost" id="restart">RESTART</button>
   <button class="go ghost" data-go="home">HOME</button>
@@ -92,6 +101,7 @@
   <button class="go" id="again">REPLAY</button>
   <button class="go ghost" data-go="home">HOME</button>
 </div>
+<div id="story" class="screen dim" hidden><div id="storyText"></div><button class="go" id="storyGo">CONTINUE</button></div>
 <div id="note"></div>
 <script>
 addEventListener('error', function (e) { var p = document.getElementById('err'); if (p) p.textContent = 'This phone could not start the game: ' + (e.message || 'error'); });

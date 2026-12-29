@@ -19,7 +19,7 @@ export class Hazards {
     this.set({});
   }
   set(level) {
-    this.hasBeam = !!level.beam; this.hasVents = !!level.vents; this.t = 0; this.hit = new Set();
+    this.hasBeam = !!level?.beam; this.hasVents = !!level?.vents; this.t = 0; this.hit = new Set();
     this.beam.visible = this.mark.visible = this.hasBeam; this.beam.position.set(-9, 4, -.6);
     for (const v of this.vents) { v.m.visible = this.hasVents; v.m.material.color.set(0x141428); v.fired = -1; }
   }

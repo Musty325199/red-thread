@@ -1,20 +1,21 @@
 import * as T from '../vendor/three.module.min.js';
 import { buildWorld } from './world.js';
+import { Run } from './run.js';
 import { FX } from './fx.js';
 import { Game } from './game.js';
 import { input, setupInput } from './input.js';
 import { sfx, unlock, setAudio, audioState } from './sfx.js';
-import { LEVELS, WEAPONS, UPGRADES, UP_COST, OUTFITS, save, persist, unlocked, nextLevel, loadout } from './data.js';
+import { LEVELS, CHAPTERS, WEAPONS, UPGRADES, UP_COST, WEAPON_COST, MOVES, OUTFITS, GOAL_TEXT, STORY, DIFF, RANKS, rankOf, rankXp, ACHIEVEMENTS, missions, record, progress, dailyLogin, week, rushLevel, dailyLevel, endlessLevel, today, stars, save, persist, unlocked, nextLevel, loadout, reachable, newLeft, countNew, DAILY_NEW } from './data.js';
 
 const $ = id => document.getElementById(id);
 const renderer = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
 let ratio = Math.min(devicePixelRatio || 1, 2);
 renderer.setPixelRatio(ratio); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(46, 1, .1, 120);
-buildWorld(scene);
+const world = buildWorld(scene);
 const fx = new FX(scene);
 
-let screen = 'home', level = 0, toastTimer, resultTimer, shown = null;
+let screen = 'home', level = LEVELS[0], mode = null, chapter = 0, runStats = null, toastTimer, resultTimer, shown = null;
 const nums = [];
 const restart = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
 const hooks = {
@@ -22,17 +23,38 @@ const hooks = {
   flash() { restart($('flash'), 'show'); },
   buzz(ms) { if (save.buzz && navigator.vibrate) navigator.vibrate(ms); },
   number(p, n, big) { const el = document.createElement('div'); el.className = 'num' + (big ? ' big' : ''); el.textContent = n; $('hud').appendChild(el); nums.push({ el, p: p.clone(), age: 0 }); },
-  over(won, s) {
-    const stars = won ? 1 + (s.hp >= .5) + (s.best >= 12) : 0, first = won && !(save.stars[level] > 0);
-    const coins = won ? Math.round((first ? 1 : .3) * (100 + level * 40)) + s.kos * 8 + stars * 20 : s.kos * 5;
-    save.coins += coins; if (won) save.stars[level] = Math.max(save.stars[level] || 0, stars); persist();
+  runDone(r) {
+    // the run ends on a roof where the big one is waiting
+    runStats = r; const hp = r.hp; run.stop(); mode = game;
+    game.reset({ ...level, type: 'fight' }, loadout()); game.hero.hp = Math.max(game.hero.hpMax * .5, game.hero.hpMax * hp);
+    this.toast(level.run.chase ? 'CAUGHT UP. HIS BOSS IS HERE' : 'ACROSS! NOW FIGHT'); frameCamera(1);
+  },
+  over(won, r) {
+    const L = level, campaign = L.n !== undefined;
+    if (runStats) { r.falls = runStats.falls; r.time += runStats.time; }
+    const met = L.goals.map(([k, v]) => won && (k === 'falls' || k === 'time' ? r[k] <= v : r[k] >= v));
+    const got = won ? 1 + met.filter(Boolean).length : 0, first = campaign && won && !(save.stars[L.n] > 0), rate = loadout().diff.coin;
+    let coins = !won ? r.kos * 4 : campaign ? (first ? 1 : .3) * (120 + L.index * 35 + L.chapter * 250) + r.kos * 6 + got * 20 : r.kos * 8 + 150;
+    if (L.type === 'endless') coins = r.kos * 8;
+    coins = Math.round(coins * rate);
+    const extra = [], rankBefore = rankOf(save.xp);
+    if (won && L.daily && save.daily !== today()) { save.daily = today(); coins += 500; extra.push('Daily reward +500'); }
+    if (won && L.rush && save.rush !== week()) { save.rush = week(); coins += 1500; extra.push('Weekly reward +1500'); }
+    if (L.type === 'endless' && r.kos > save.best) { save.best = r.kos; extra.push('New Endless record'); }
+    if (first) countNew();
+    save.coins += coins; if (campaign && won) save.stars[L.n] = Math.max(save.stars[L.n] || 0, got);
+    for (const [t, c] of record({ kos: r.kos, boss: r.boss, ringout: r.ringout, barrel: r.barrel, back: r.back, combo: r.best, wins: won ? 1 : 0 })) extra.push(`${t} +${c}`);
+    save.xp += r.kos * 5 + got * 20;
+    if (rankOf(save.xp) > rankBefore) { save.coins += 500; extra.push(`New rank: ${RANKS[rankOf(save.xp)]} +500`); }
+    persist();
     resultTimer = setTimeout(() => {
       shown = won;
-      $('rTitle').textContent = won ? (level === LEVELS.length - 1 ? 'THE COLOUR RETURNS' : 'ROOF CLEARED') : 'THE THREAD SNAPPED';
-      $('rStars').innerHTML = won ? [0, 1, 2].map(i => `<i class="${i < stars ? 'on' : ''}">★</i>`).join('') : '';
-      $('rStats').innerHTML = `<span><b>${s.kos}</b>KO</span><span><b>${s.best}</b>best combo</span><span><b>+${coins}</b>coins</span>`;
-      $('rHint').textContent = won ? (stars < 3 ? 'Keep half your health and chain 12 hits for 3 stars' : 'Perfect fight') : 'Spend coins on upgrades, then try again';
-      $('next').hidden = !(won && level < LEVELS.length - 1);
+      $('rTitle').textContent = won ? (L.n === LEVELS.length - 1 ? 'THE COLOUR RETURNS' : L.n !== undefined && L.index === 15 ? 'CHAPTER CLEARED' : 'ROOF CLEARED') : L.type === 'endless' ? `${r.kos} KNOCKED OUT` : 'THE THREAD SNAPPED';
+      $('rStars').innerHTML = won && campaign ? starRow(got) : '';
+      $('rStats').innerHTML = `<span><b>${r.kos}</b>KO</span><span><b>${r.best}</b>best combo</span><span><b>+${coins}</b>coins</span>`;
+      $('rHint').innerHTML = [...(campaign ? L.goals.map(([k, v], i) => `${met[i] ? '★' : '☆'} ${GOAL_TEXT[k](v)}`) : []), ...extra.slice(0, 4), ...(won ? [] : ['Buy upgrades, then try again']), ...(first && !newLeft() ? [`${DAILY_NEW} new roofs done today. More open tomorrow`] : [])].join('<br>');
+      const nxt = campaign && L.n < LEVELS.length - 1 && unlocked(L.n + 1);
+      $('next').hidden = !(won && nxt);
       $('again').textContent = won ? 'REPLAY' : 'TRY AGAIN';
       $('again').classList.toggle('ghost', !$('next').hidden);
       show('result');
@@ -40,11 +62,12 @@ const hooks = {
     won ? sfx.win() : sfx.lose();
   },
 };
-const game = new Game(scene, fx, hooks);
+const game = new Game(scene, fx, hooks, world), run = new Run(scene, fx, hooks, game, world);
+mode = game;
 const clearInput = setupInput($('zone'), $('stick'), $('knob'), [...document.querySelectorAll('[data-act]')]);
 
 // ---- screens
-const SCREENS = ['home', 'levels', 'shop', 'upgrades', 'styles', 'settings', 'result', 'pause'];
+const SCREENS = ['home', 'levels', 'shop', 'upgrades', 'styles', 'goals', 'settings', 'result', 'pause', 'story'];
 function show(name) {
   screen = name;
   for (const s of SCREENS) $(s).hidden = s !== name;
@@ -53,28 +76,46 @@ function show(name) {
   for (const el of document.querySelectorAll('.coins')) el.textContent = save.coins.toLocaleString('en');
   render[name]?.();
 }
-function home() {
-  clearTimeout(resultTimer); nums.splice(0).forEach(n => n.el.remove()); clearInput();
-  game.reset(null, loadout()); show('home'); frameCamera(1);
-}
-function play(i) {
-  clearTimeout(resultTimer); nums.splice(0).forEach(n => n.el.remove()); clearInput(); unlock(); shown = null;
-  level = i; game.reset(LEVELS[i], loadout()); show('play'); frameCamera(1);
-  $('lname').textContent = `${i + 1}. ${LEVELS[i].name}`; hooks.toast(LEVELS[i].goal.toUpperCase());
+// the city regains colour as you clear it
+const colour = () => .25 + .75 * Math.min(1, save.stars.filter(n => n > 0).length / 16);
+function tidy() { clearTimeout(resultTimer); nums.splice(0).forEach(n => n.el.remove()); clearInput(); run.stop(); mode = game; runStats = null; shown = null; }
+function home() { tidy(); game.colour = colour(); game.reset(null, loadout()); show('home'); frameCamera(1); }
+function play(L) {
+  unlock(); const story = L.n !== undefined && STORY[L.n];
+  if (story && !save.seen.includes(L.n)) { level = L; $('storyText').innerHTML = story.map((t, i) => `<p style="animation-delay:${i * .5}s">${t}</p>`).join(''); return show('story'); }
+  tidy(); level = L; game.colour = L.n !== undefined && L.chapter === 0 ? Math.max(colour(), .3 + L.index * .045) : colour();
+  if (L.type === 'run') { mode = run; run.start(L, loadout()); } else game.reset({ ...L }, loadout());
+  show('play'); frameCamera(1);
+  $('lname').textContent = L.n !== undefined ? `${L.chapter + 1}-${L.index + 1}. ${L.name}` : L.name; hooks.toast(L.goal.toUpperCase());
 }
 const starRow = n => [0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}">★</i>`).join('');
 const card = (cls, data, title, info, tag) => `<button class="card ${cls}" ${data}><span><b>${title}</b><small>${info}</small></span><em>${tag}</em></button>`;
+const coin = n => `${n} ●`;
 const render = {
-  home() { const n = nextLevel(); $('playSub').textContent = `LEVEL ${n + 1} · ${LEVELS[n].name}`; },
-  levels() { $('levelList').innerHTML = LEVELS.map((l, i) => card(unlocked(i) ? '' : 'locked', `data-level="${i}"`, `${i + 1}. ${l.name}`, l.goal,
-    unlocked(i) ? `<span class="stars">${starRow(save.stars[i] || 0)}</span>` : 'LOCKED')).join(''); },
-  shop() { $('shopList').innerHTML = WEAPONS.map(w => { const own = !w.id || save.weapons.includes(w.id), on = save.weapon === w.id;
-    return card(on ? 'on' : '', `data-weapon="${w.id || ''}"`, w.name, w.info, on ? 'EQUIPPED' : own ? 'EQUIP' : `${w.price} ●`); }).join(''); },
-  upgrades() { $('upList').innerHTML = UPGRADES.map(u => { const n = save.up[u.id];
-    return card('', `data-up="${u.id}"`, u.name, `${u.info}<br><span class="pips">${[0, 1, 2, 3, 4].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`, n >= 5 ? 'MAX' : `${UP_COST[n]} ●`); }).join(''); },
+  home() { const L = LEVELS[nextLevel()]; $('playSub').textContent = unlocked(L.n) ? `${L.chapter + 1}-${L.index + 1} · ${L.name}` : !reachable(L.n) ? `EARN ${CHAPTERS[L.chapter].need - stars()} MORE ★` : 'NEW ROOFS TOMORROW';
+    const r = rankOf(save.xp); $('rank').textContent = `${RANKS[r]} · ${stars()} ★`;
+    $('dailySub').textContent = save.daily === today() ? 'DONE' : '+500'; $('rushSub').textContent = save.rush === week() ? 'DONE' : '+1500'; $('endSub').textContent = `BEST ${save.best}`; },
+  levels() {
+    $('chapters').innerHTML = CHAPTERS.map((c, i) => `<button class="tab ${i === chapter ? 'on' : ''}" data-chapter="${i}">${c.name}${stars() < c.need ? `<br>${c.need} ★` : ''}</button>`).join('');
+    $('fresh').textContent = `${newLeft()} of ${DAILY_NEW} new roofs left today`;
+    $('levelList').innerHTML = LEVELS.slice(chapter * 16, chapter * 16 + 16).map(l => card(unlocked(l.n) ? '' : 'locked', `data-level="${l.n}"`, `${l.index + 1}. ${l.name}`, l.goal,
+      unlocked(l.n) ? `<span class="stars">${starRow(save.stars[l.n] || 0)}</span>` : reachable(l.n) ? 'TOMORROW' : 'LOCKED')).join(''); },
+  shop() { $('shopList').innerHTML = WEAPONS.map(w => { const own = !w.id || save.weapons.includes(w.id), on = save.weapon === w.id, lv = save.wlevel[w.id] || 0;
+    return card(on ? 'on' : '', `data-weapon="${w.id || ''}"`, w.name + (lv ? ` +${lv}` : ''), w.info, on ? 'EQUIPPED' : own ? 'EQUIP' : coin(w.price))
+      + (on && w.id && lv < 5 ? card('sub', `data-forge="${w.id}"`, `Sharpen ${w.name}`, '+10% damage, +2 swings', coin(WEAPON_COST[lv])) : ''); }).join(''); },
+  upgrades() { $('upList').innerHTML = UPGRADES.map(u => { const n = save.up[u.id], max = u.id === 'scarf' ? 5 : 8;
+    return card('', `data-up="${u.id}"`, u.name, `${u.info}<br><span class="pips">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`, n >= max ? 'MAX' : coin(UP_COST[n])); }).join('')
+    + MOVES.map(m => card(save.moves.includes(m.id) ? 'on' : '', `data-move="${m.id}"`, m.name, m.info, save.moves.includes(m.id) ? 'LEARNED' : coin(m.price))).join(''); },
   styles() { $('styleList').innerHTML = OUTFITS.map(o => { const own = save.outfits.includes(o.id), on = save.outfit === o.id;
-    return card(on ? 'on' : '', `data-outfit="${o.id}"`, o.name, `<i class="dot" style="background:#${o.body.toString(16).padStart(6, '0')}"></i><i class="dot" style="background:#${o.joint.toString(16).padStart(6, '0')}"></i>`, on ? 'WEARING' : own ? 'WEAR' : `${o.price} ●`); }).join(''); },
-  settings() { for (const k of ['sound', 'music', 'buzz', 'lefty']) $('set-' + k).classList.toggle('on', !!save[k]); },
+    return card(on ? 'on' : '', `data-outfit="${o.id}"`, o.name, `<i class="dot" style="background:#${o.body.toString(16).padStart(6, '0')}"></i><i class="dot" style="background:#${o.joint.toString(16).padStart(6, '0')}"></i>`, on ? 'WEARING' : own ? 'WEAR' : coin(o.price)); }).join(''); },
+  goals() {
+    const r = rankOf(save.xp), next = r < RANKS.length - 1 ? `${save.xp}/${rankXp(r + 1)} XP to ${RANKS[r + 1]}` : 'Top rank';
+    const row = (text, have, n, reward, done) => card(done ? 'on' : '', '', text, `${Math.min(have, n)}/${n}`, done ? 'DONE' : coin(reward));
+    $('goalList').innerHTML = card('', '', RANKS[r], next, `RANK ${r + 1}`) + '<h3>TODAY</h3>' + missions().map(m => row(m.text, m.have, m.n, m.reward, m.done)).join('')
+      + '<h3>ACHIEVEMENTS</h3>' + ACHIEVEMENTS.filter(a => !save.got.includes(a.id)).filter((a, i, l) => l.findIndex(b => b.key === a.key) === i).map(a => row(a.text, progress(a.key), a.n, a.reward, false)).join('')
+      + `<p class="tiny">${save.got.length} of ${ACHIEVEMENTS.length} earned</p>`; },
+  settings() { for (const k of ['sound', 'music', 'buzz', 'lefty']) $('set-' + k).classList.toggle('on', !!save[k]); $('diffName').textContent = DIFF[save.difficulty].name.toUpperCase(); },
+  pause() { $('pauseGoals').innerHTML = level.n !== undefined ? level.goals.map(([k, v]) => '☆ ' + GOAL_TEXT[k](v)).join('<br>') : level.goal; },
 };
 function spend(cost) { if (save.coins < cost) { sfx.no(); note(`You need ${cost - save.coins} more coins`); return false; } save.coins -= cost; sfx.buy(); return true; }
 function note(t) { const el = $('note'); el.textContent = t; restart(el, 'show'); }
@@ -82,18 +123,25 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b || b.dataset.act) return;
   unlock(); const d = b.dataset;
   if (d.go) { sfx.tap(); return d.go === 'home' ? home() : show(d.go); }
-  if (b.id === 'play') { sfx.tap(); return play(nextLevel()); }
-  if (b.id === 'next') { sfx.tap(); return play(level + 1); }
-  if (b.id === 'again' || b.id === 'restart') { sfx.tap(); return play(level); }
+  if (b.id === 'play') { sfx.tap(); const n = nextLevel(); if (unlocked(n)) return play(LEVELS[n]); chapter = Math.floor(n / 16); return show('levels'); }
+  if (b.id === 'daily') { sfx.tap(); return play(dailyLevel()); }
+  if (b.id === 'rush') { if (!(save.stars[3] > 0)) { sfx.no(); return note('Clear level 4 to open Boss Rush'); } sfx.tap(); return play(rushLevel()); }
+  if (b.id === 'endless') { sfx.tap(); return play(endlessLevel()); }
+  if (b.id === 'next') { sfx.tap(); return play(LEVELS[level.n + 1]); }
+  if (b.id === 'again' || b.id === 'restart') { sfx.tap(); return play(level.type === 'endless' ? endlessLevel() : level.rush ? rushLevel() : level); }
+  if (b.id === 'storyGo') { sfx.tap(); save.seen.push(level.n); persist(); return play(level); }
   if (b.id === 'pauseBtn') { clearInput(); return show('pause'); }
   if (b.id === 'resume') { sfx.tap(); return show('play'); }
-  if (d.level !== undefined) { if (!unlocked(+d.level)) { sfx.no(); return note('Clear the level before it first'); } sfx.tap(); return play(+d.level); }
+  if (d.chapter !== undefined) { chapter = +d.chapter; sfx.tap(); }
+  if (d.level !== undefined) { const n = +d.level; if (!unlocked(n)) { sfx.no(); const c = CHAPTERS[Math.floor(n / 16)]; return note(stars() < c.need ? `Earn ${c.need - stars()} more stars` : reachable(n) ? 'Opens tomorrow' : 'Clear the level before it first'); } sfx.tap(); return play(LEVELS[n]); }
   if (d.weapon !== undefined) { const w = WEAPONS.find(x => (x.id || '') === d.weapon);
     if (w.id && !save.weapons.includes(w.id)) { if (!spend(w.price)) return; save.weapons.push(w.id); } else sfx.tap(); save.weapon = w.id; }
-  if (d.up) { const n = save.up[d.up]; if (n >= 5) return; if (!spend(UP_COST[n])) return; save.up[d.up]++; }
+  if (d.forge) { const n = save.wlevel[d.forge] || 0; if (n >= 5 || !spend(WEAPON_COST[n])) return; save.wlevel[d.forge] = n + 1; }
+  if (d.up) { const n = save.up[d.up]; if (n >= (d.up === 'scarf' ? 5 : 8) || !spend(UP_COST[n])) return; save.up[d.up]++; }
+  if (d.move) { const m = MOVES.find(x => x.id === d.move); if (save.moves.includes(m.id) || !spend(m.price)) return; save.moves.push(m.id); }
   if (d.outfit) { const o = OUTFITS.find(x => x.id === d.outfit);
     if (!save.outfits.includes(o.id)) { if (!spend(o.price)) return; save.outfits.push(o.id); } else sfx.tap(); save.outfit = o.id; game.reset(null, loadout()); }
-  if (d.set) { save[d.set] = !save[d.set]; document.body.classList.toggle('lefty', save.lefty); sfx.tap(); }
+  if (d.set) { if (d.set === 'difficulty') { const k = Object.keys(DIFF); save.difficulty = k[(k.indexOf(save.difficulty) + 1) % k.length]; } else save[d.set] = !save[d.set]; document.body.classList.toggle('lefty', save.lefty); sfx.tap(); }
   persist(); show(screen);
 });
 
@@ -110,16 +158,16 @@ function frameCamera(dt) {
   const sheet = !inFight && screen !== 'home';
   let tx, ty, tz, wd, we;
   if (inFight) {
-    const mv = game.mv;
-    tx = h.x * (portrait ? .82 : .45) + mv.x * .18; ty = .7; tz = h.z * .5 - .5 + mv.z * .15;
-    wd = portrait ? Math.min(15.5, 8.6 / Math.sqrt(a) * .95) : 11; we = portrait ? .72 : .6;
+    const mv = game.mv, running = mode === run;
+    tx = h.x * (portrait ? .82 : .45) + (running ? 0 : mv.x * .18); ty = .7; tz = running ? -2.5 : h.z * .5 - .5 + mv.z * .15;
+    wd = portrait ? Math.min(15.5, 8.6 / Math.sqrt(a) * .95) : 11; we = running ? .5 : portrait ? .72 : .6;
   } else {
     tx = h.x + (portrait ? 0 : sheet ? 2.4 : -1.7); ty = sheet ? (portrait ? -.5 : 1) : portrait ? 1.05 : 1.1; tz = h.z;
     wd = sheet && portrait ? 10.5 : portrait ? 7.6 : 6.6; we = .16;
   }
   const k = dt >= 1 ? 1 : 1 - Math.exp(-dt * 6);
   look.x += (tx - look.x) * k; look.y += (ty - look.y) * k; look.z += (tz - look.z) * k; dist += (wd - dist) * k; elev += (we - elev) * k;
-  const s = inFight ? game.shake : 0;
+  const s = inFight ? mode.shake : 0;
   camera.position.set(look.x + (Math.random() - .5) * s, look.y + Math.sin(elev) * dist + (Math.random() - .5) * s, look.z + Math.cos(elev) * dist);
   camera.lookAt(look);
 }
@@ -127,25 +175,31 @@ function frameCamera(dt) {
 const WEAPON_NAME = { bat: 'NAIL BAT', blade: 'PLASMA BLADE', hammer: 'TITAN HAMMER' };
 const text = (id, t) => { const el = $(id); if (el.textContent !== t) el.textContent = t; };
 function drawHud(dt) {
-  const h = game.hero;
+  const h = game.hero, running = mode === run;
   $('hp').style.width = h.hp / h.hpMax * 100 + '%';
-  text('wave', game.objective());
-  text('combo', game.combo > 1 ? `${game.combo} HITS` : '');
+  text('wave', mode.objective());
+  text('combo', !running && game.combo > 1 ? `${game.combo} HITS` : '');
   text('weap', h.rig.heldKind ? `${WEAPON_NAME[h.rig.heldKind]} · ${h.durability}` : '');
-  const boss = game.enemies.find(e => e.kind === 'boss' && e.alive);
-  $('boss').hidden = !boss; if (boss) $('bossHp').style.width = boss.hp / boss.k.hp * 100 + '%';
-  const throwing = h.grab && h.grab.state === 'held' && h.dist(h.grab.pos) < 2.2;
-  text('scarfText', throwing ? 'THROW' : 'SCARF');
-  $('scarfBtn').classList.toggle('ready', !!throwing);
-  $('scarfBtn').style.setProperty('--cd', throwing ? 0 : Math.max(0, h.cool / game.load.cool));
-  $('dodgeBtn').style.setProperty('--cd', Math.max(0, h.dcool / .55));
+  const boss = running ? null : game.enemies.find(e => e.k.boss && e.alive);
+  $('boss').hidden = !boss; if (boss) { text('bossName', boss.k.name); $('bossHp').style.width = boss.hp / boss.k.hp * 100 + '%'; }
+  const friend = !running && game.friend; $('friend').hidden = !friend; if (friend) $('friendHp').style.width = friend.hp / friend.hpMax * 100 + '%';
+  const throwing = !running && h.grab && h.grab.state === 'held' && h.dist(h.grab.pos) < 2.2, catchIt = !running && game.catchable();
+  text('scarfText', running ? (run.gapAhead(5) ? 'SWING' : 'SCARF') : catchIt ? 'CATCH' : throwing ? 'THROW' : 'SCARF');
+  const hint = running ? run.hint() : null;
+  $('scarfBtn').classList.toggle('ready', !!(throwing || catchIt || hint === 'scarf'));
+  $('hitBtn').classList.toggle('ready', hint === 'attack' || (!running && h.counterT > 0));
+  $('dodgeBtn').classList.toggle('ready', hint === 'dodge');
+  $('scarfBtn').style.setProperty('--cd', running || throwing || catchIt ? 0 : Math.max(0, h.cool / game.load.cool));
+  $('dodgeBtn').style.setProperty('--cd', running ? 0 : Math.max(0, h.dcool / .55));
+  $('rageBtn').hidden = running || h.rage < 100; $('rageFill').style.width = (running ? 0 : h.rage) + '%';
+  drawArrows(running);
   for (let i = nums.length - 1; i >= 0; i--) { const n = nums[i]; n.age += dt; n.p.y += dt * 1.2;
     v.copy(n.p).project(camera); n.el.style.transform = `translate(${(v.x + 1) / 2 * innerWidth}px,${(1 - v.y) / 2 * innerHeight}px) translate(-50%,-50%)`;
     n.el.style.opacity = Math.min(1, (.7 - n.age) * 3);
     if (n.age > .7) { n.el.remove(); nums.splice(i, 1); } }
   const bars = $('bars'); let i = 0;
   for (const e of game.enemies) {
-    if (!e.alive || e.hp >= e.k.hp || e.kind === 'boss') continue;
+    if (running || !e.alive || e.hp >= e.k.hp || e.k.boss) continue;
     v.set(e.pos.x, e.pos.y + 2.35 * e.rig.style.size, e.pos.z).project(camera);
     const b = bars.children[i] || bars.appendChild(Object.assign(document.createElement('i'), { innerHTML: '<b></b>' })); i++;
     b.style.display = 'block'; b.style.transform = `translate(${(v.x + 1) / 2 * innerWidth - 24}px,${(1 - v.y) / 2 * innerHeight}px)`;
@@ -154,9 +208,21 @@ function drawHud(dt) {
   for (; i < bars.children.length; i++) bars.children[i].style.display = 'none';
 }
 
+// arrows at the screen edge point to enemies you cannot see
+function drawArrows(running) {
+  const box = $('arrows'); let i = 0;
+  if (!running) for (const e of game.enemies) {
+    if (!e.alive) continue; v.set(e.pos.x, 1, e.pos.z).project(camera);
+    if (Math.abs(v.x) < .98 && Math.abs(v.y) < .9) continue;
+    const k = Math.max(Math.abs(v.x) / .9, Math.abs(v.y) / .7, 1), x = (v.x / k + 1) / 2 * innerWidth, y = (1 - v.y / k) / 2 * innerHeight;
+    const a = box.children[i] || box.appendChild(document.createElement('i')); i++;
+    a.style.display = 'block'; a.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) rotate(${Math.atan2(-v.y, v.x)}rad)`;
+  }
+  for (; i < box.children.length; i++) box.children[i].style.display = 'none';
+}
 let paused = false, last = 0, frames = 0, slowTime = 0;
 document.addEventListener('visibilitychange', () => { paused = document.hidden; last = 0; if (document.hidden && screen === 'play') { clearInput(); show('pause'); } });
-function step(dt) { if (screen !== 'pause') game.update(dt); game.eye = camera.position; frameCamera(dt); if (screen === 'play') drawHud(dt); }
+function step(dt) { if (screen !== 'pause') mode.update(dt); game.eye = camera.position; frameCamera(dt); if (screen === 'play') drawHud(dt); }
 function loop(now) {
   requestAnimationFrame(loop);
   if (paused) return;
@@ -170,9 +236,10 @@ function loop(now) {
 
 document.body.classList.toggle('lefty', save.lefty);
 if (!navigator.vibrate) $('set-buzz').hidden = true;
-home();
+const bonus = dailyLogin(); record({});
+home(); if (bonus) setTimeout(() => note(`Day ${save.streak} reward: +${bonus} coins`), 1400);
 game.update(1 / 60); renderer.render(scene, camera);
-if (new URLSearchParams(location.search).has('test')) window.__t = { game, input, play, home, show, step, save, audioState, draw: () => renderer.render(scene, camera) };
+if (new URLSearchParams(location.search).has('test')) window.__t = { game, run, input, play, home, show, LEVELS, dailyLevel, rushLevel, endlessLevel, mode: () => mode, step, save, audioState, draw: () => renderer.render(scene, camera) };
 else requestAnimationFrame(loop);
 // hand over from the splash once the first picture is on screen
 setTimeout(() => { const s = $('splash'); s.classList.add('gone'); setTimeout(() => s.remove(), 450); }, Math.max(0, 1100 - performance.now()));

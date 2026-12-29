@@ -28,7 +28,10 @@ const box = (p, w, h, d, c, e = 0, line = true) => mesh(p, geo(`b${w},${h},${d}`
 export function weapon(kind) {
   const G = new T.Group();
   const cyl = (y0, y1, r0, r1, c) => { const m = tube(G, r0, r1, y1 - y0, c); m.position.y = (y0 + y1) / 2; return m; };
-  if (kind === 'bat') {
+  if (kind === 'bow') {
+    const arc = mesh(G, new T.TorusGeometry(.42, .028, 8, 24, Math.PI), 0x8a5a2a); arc.rotation.z = -Math.PI / 2;
+    cyl(-.42, .42, .006, .006, 0xf4f6fb);
+  } else if (kind === 'bat') {
     cyl(-.16, .2, .034, .038, 0x22222a); cyl(.2, .8, .038, .095, 0xc08442);
     ball(G, .095, 0xc08442).position.y = .8;
     for (let i = 0; i < 6; i++) { const a = i * 2.4, n = cone(G, .022, .12, 0xcfd6e0);
@@ -50,7 +53,11 @@ export const STYLES = {
   grunt:  { body: 0x6d7488, joint: 0x2a2e3c, eye: 0xffffff, t: 1, size: 1 },
   shadow: { body: 0x7a3cf0, joint: 0x1d0f45, eye: 0x57f0ff, t: .86, size: .94 },
   brute:  { body: 0x2f9e57, joint: 0x0f3b22, eye: 0xffd21f, t: 1.7, size: 1.22, pads: true },
-  boss:   { body: 0x15131f, joint: 0x6c4bd6, eye: 0xc9a0ff, t: 1.85, size: 1.5, pads: true, horns: true },
+  shield:  { body: 0xc98a4a, joint: 0x3a2410, eye: 0xffffff, t: 1.15, size: 1.03 },
+  thrower: { body: 0x2a9d8f, joint: 0x0c3a35, eye: 0xffffff, t: .95, size: .96 },
+  bomber:  { body: 0x2b2b33, joint: 0xf4b62a, eye: 0xffd21f, t: 1.2, size: .95 },
+  archer:  { body: 0x7a8f3a, joint: 0x2a3312, eye: 0xffffff, t: .9, size: 1 },
+  friend:  { body: 0x57a0ff, joint: 0x17386b, eye: 0xffffff, t: 1, size: .95 },
 };
 
 const solve = (() => {
@@ -111,6 +118,10 @@ export class Rig {
       if (o.hat === 'straw') { const h = mesh(head, new T.ConeGeometry(.42, .19, 24), 0xc9a45c); h.position.y = .21; ring(head, .2, .022, 0xe52d3f).position.y = .14; }
       if (o.hat === 'mask') mesh(head, new T.SphereGeometry(hr * 1.04, 20, 8, -.2, Math.PI + .4, 1.72, .75), 0x1c2340);
       this.belt = ring(B, .1, .035, 0xe52d3f); this.wrap = ring(B, .105, .05, 0xe52d3f); }
+    if (name === 'thrower') { const h = mesh(head, new T.ConeGeometry(.2, .22, 16), 0x12564f); h.position.y = .25; }
+    if (name === 'archer') { const h = mesh(head, new T.ConeGeometry(.3, .24, 16), 0x3f4d1c); h.position.y = .2; h.rotation.x = -.25; }
+    if (name === 'bomber') { const b = ball(B, .2, 0x15151b); b.position.set(0, 1.25, -.22); const f = ball(B, .045, 0xff8a20); f.position.set(.02, 1.49, -.24); }
+    if (name === 'friend') ring(head, +(hr * .99).toFixed(3), .03, 0xffffff).position.y = .09;
     if (name === 'grunt') ring(head, +(hr * .99).toFixed(3), .034, 0x1b1d28).position.y = .09;
     if (name === 'shadow') { const h = mesh(head, new T.SphereGeometry(hr * 1.13, 20, 14, 0, Math.PI * 2, 0, 1.15), 0x231252); h.rotation.x = -.3;
       mesh(head, new T.SphereGeometry(hr * 1.06, 20, 8, 0, Math.PI * 2, 1.75, 1), 0x231252); }
