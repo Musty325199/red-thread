@@ -4,13 +4,17 @@ import { HALF_X, HALF_Z, walled, makeBarrel } from './world.js';
 import { Scarf } from './fx.js';
 import { sfx } from './sfx.js';
 import { input, take } from './input.js';
+import { Hazards } from './hazards.js';
 
 const KINDS = {
   grunt:  { hp: 75,  speed: 2.7, reach: 1.45, dmg: 11, windup: .56, rest: 1.05, weapon: 'bat' },
   shadow: { hp: 55,  speed: 4.1, reach: 1.3,  dmg: 10, windup: .34, rest: .7, weapon: 'blade', evade: .3 },
   brute:  { hp: 260, speed: 1.9, reach: 1.9,  dmg: 28, windup: .85, rest: 1.2, weapon: 'hammer', heavy: true },
+  boss:   { hp: 620, speed: 2.4, reach: 2.2,  dmg: 30, windup: .72, rest: .85, weapon: 'hammer', heavy: true },
 };
-export const WAVES = [['grunt', 'grunt'], ['grunt', 'shadow', 'grunt', 'shadow'], ['shadow', 'brute', 'grunt', 'shadow']];
+const POWER = { bat: 1, blade: 1.25, hammer: 1.6 };
+const NO_LEVEL = { waves: [], barrels: 0 };
+const BARRELS = [[-4.6, -2.4], [4.8, -1.8], [-3.8, 2.8], [3.6, 2.6], [-1.6, -3.4], [2.2, -3.2]];
 const ATTACKS = {
   jab:    { dur: .26, at: .42, range: 1.45, arc: .2,  dmg: 8,  push: 2.2, next: 'cross' },
   cross:  { dur: .3,  at: .45, range: 1.5,  arc: .2,  dmg: 10, push: 2.8, next: 'kick' },
@@ -26,7 +30,7 @@ class Actor {
   constructor(scene, style, x, z) {
     this.rig = new Rig(style); this.pos = this.rig.root.position; this.pos.set(x, 0, z); scene.add(this.rig.root);
     this.vel = V(); this.face = 0; this.pose = { ...GUARD }; this.state = 'free'; this.t = 0; this.dur = 0; this.phase = Math.random() * 6; this.time = Math.random() * 9;
-    this.radius = style === 'brute' ? .7 : .42; this.alive = true;
+    this.radius = style === 'brute' ? .7 : style === 'boss' ? .9 : .42; this.alive = true;
   }
   set(state, dur = 0) { this.state = state; this.t = 0; this.dur = dur; this.done = false; }
   get u() { return this.dur ? clamp(this.t / this.dur, 0, 1) : 0; }
@@ -43,26 +47,37 @@ class Actor {
 export class Game {
   constructor(scene, fx, hooks) {
     this.scene = scene; this.fx = fx; this.hooks = hooks; this.enemies = []; this.barrels = []; this.scarf = new Scarf(scene);
-    this.hero = new Actor(scene, 'hero', 0, 1.2); this.hero.face = Math.PI;
-    this.reset(false);
+    this.hero = new Actor(scene, 'hero', 0, 1.2); this.hazards = new Hazards(scene, fx); this.mv = V(); this.look = null;
+    this.load = { hp: 100, power: 1, cool: .9, weapon: null }; this.level = NO_LEVEL;
   }
-  reset(start = true) {
+  dress(outfit) {
+    if (this.look === outfit.id) return; this.look = outfit.id;
+    const h = this.hero, pos = h.pos.clone(); this.scene.remove(h.rig.root);
+    h.rig = new Rig('hero', outfit); h.pos = h.rig.root.position; h.pos.copy(pos); this.scene.add(h.rig.root);
+  }
+  // level = null shows the hero alone for the home screen
+  reset(level, load) {
+    this.load = load; this.level = level || NO_LEVEL; this.dress(load.outfit);
+    const start = !!level;
     for (const e of this.enemies) this.scene.remove(e.rig.root);
     for (const b of this.barrels) this.scene.remove(b.g);
     this.enemies = []; this.fx.clear();
-    this.barrels = [makeBarrel(this.scene, -4.6, -2.4), makeBarrel(this.scene, 4.8, -1.8), makeBarrel(this.scene, -3.8, 2.8)];
+    this.barrels = BARRELS.slice(0, this.level.barrels).map(([x, z]) => makeBarrel(this.scene, x, z));
+    this.hazards.set(this.level); this.mv.set(0, 0, 0);
     const h = this.hero; h.pos.set(0, 0, 1.2); h.face = Math.PI; h.vel.set(0, 0, 0); h.set('free'); h.rig.arm(null);
-    h.hp = 100; h.safe = 0; h.cool = 0; h.durability = 0; h.grab = null; h.alive = true; h.queued = false; Object.assign(h.pose, GUARD);
+    h.hpMax = load.hp; h.hp = load.hp; h.safe = 0; h.cool = 0; h.dcool = 0; h.durability = 0; h.grab = null;
+    if (start && load.weapon) { h.rig.arm(load.weapon); h.durability = load.weapon === 'hammer' ? 10 : 14; } h.alive = true; h.queued = false; Object.assign(h.pose, GUARD);
     this.wave = 0; this.combo = 0; this.comboT = 0; this.best = 0; this.kos = 0; this.stop = 0; this.slow = 0; this.shake = 0; this.over = null; this.wait = 1;
-    this.running = start; input.pressed = {};
+    this.running = start; input.pressed = {}; this.clock = 0; this.ringouts = 0; this.next = 0; this.summoned = false;
+    if (!start) { h.face = 0; h.pos.set(0, 0, 0); }
     h.animate(1, idle(0), 30); this.scarf.reset(this.neckPoint());
-    if (!start) { h.face = 0; h.animate(1, idle(0), 30); this.scarf.reset(this.neckPoint()); }
+    if (start) this.spawn(0);
   }
   spawn(i) {
-    const list = WAVES[i];
+    this.wave = i; const list = this.level.waves[i % this.level.waves.length];
     list.forEach((k, n) => {
-      const x = (n - (list.length - 1) / 2) * 2.3, e = new Actor(this.scene, k, x, -3.2);
-      e.kind = k; e.k = KINDS[k]; e.hp = e.k.hp; e.rest = .8 + n * .5; e.armed = true; e.rig.arm(e.k.weapon); e.set('drop', .55 + n * .12);
+      const x = (n - (list.length - 1) / 2) * 2.3, e = new Actor(this.scene, k, x, k === 'boss' ? -2.6 : -3.2);
+      e.kind = k; const tough = 1 + (this.level.index || 0) * .1; e.k = { ...KINDS[k], hp: Math.round(KINDS[k].hp * tough), dmg: Math.round(KINDS[k].dmg * (tough + .15)), rest: KINDS[k].rest / tough, windup: KINDS[k].windup * (1 - (this.level.index || 0) * .025) }; e.hp = e.k.hp; e.rest = .8 + n * .5; e.armed = true; e.rig.arm(e.k.weapon); e.set('drop', .55 + n * .12);
       e.pos.y = 5 + n; e.animate(1, idle(0, true), 30); this.enemies.push(e);
     });
   }
@@ -96,13 +111,14 @@ export class Game {
       h.throwAt = other ? h.dirTo(other.pos) : this.stickAngle() ?? h.face; h.face = h.throwAt; h.set('throw', .55); sfx.swish(); return;
     }
     if (h.cool > 0) return;
+    this.buzz(12);
     const aim = this.stickAngle() ?? h.face;
     let t = this.nearest(h, 6.5, aim, this.stickAngle() === undefined ? -1 : .3);
     const barrel = this.barrels.filter(b => b.alive && h.dist(b.pos) < 6.5 && Math.cos(h.dirTo(b.pos) - aim) > .7).sort((a, b) => h.dist(a.pos) - h.dist(b.pos))[0];
     if (barrel && (!t || (this.stickAngle() !== undefined && h.dist(barrel.pos) < h.dist(t.pos)))) t = null;
     const point = t ? t.pos : barrel ? barrel.pos : null;
     h.face = point ? h.dirTo(point) : aim;
-    h.set('whip', .42); h.cool = .9; h.whipT = t; h.whipB = t ? null : barrel; sfx.whip();
+    h.set('whip', .42); h.cool = this.load.cool; h.whipT = t; h.whipB = t ? null : barrel; sfx.whip();
     const fixed = point ? null : V(h.pos.x + Math.sin(h.face) * 3.2, 1.1, h.pos.z + Math.cos(h.face) * 3.2);
     this.scarf.strike(() => point ? V(point.x, t ? 1.15 : .5, point.z) : fixed);
   }
@@ -131,7 +147,7 @@ export class Game {
       if (!e.alive || ['falling', 'drop', 'down', 'evade'].includes(e.state)) continue;
       const d = h.dist(e.pos) - (e.radius - .42); if (d > A.range || Math.cos(h.dirTo(e.pos) - h.face) < A.arc) continue;
       if (e.k.evade && e.state === 'free' && Math.random() < e.k.evade) { e.set('evade', .34); e.vel.set(-Math.sin(h.face), 0, -Math.cos(h.face)).multiplyScalar(8); this.hooks.toast('DODGED'); continue; }
-      landed = true; this.damage(e, A.dmg, h.face, A.push, A.down);
+      landed = true; this.damage(e, Math.round(A.dmg * (A.armed ? POWER[h.rig.heldKind] || 1 : 1) * this.load.power), h.face, A.push, A.down);
     }
     for (const b of this.barrels) if (b.alive && h.dist(b.pos) < A.range + .2 && Math.cos(h.dirTo(b.pos) - h.face) > .3) { this.explode(b); landed = true; }
     if (landed && A.armed && --h.durability <= 0) { h.rig.arm(null); this.fx.sparks(V(h.pos.x, 1.3, h.pos.z), 0xc08442, 16); this.hooks.toast('WEAPON BROKE'); }
@@ -147,6 +163,7 @@ export class Game {
     const k = e.k.heavy ? .35 : 1;
     e.vel.set(Math.sin(dir), 0, Math.cos(dir)).multiplyScalar(push * k);
     if (e.hp <= 0) return this.kill(e, dir);
+    if (e.kind === 'boss' && !this.summoned && e.hp < e.k.hp / 2) { this.summoned = true; this.hooks.toast('HE CALLS HELP'); this.addEnemies(['grunt', 'shadow']); }
     if (!down && !e.k.heavy && e.beat >= 3 && !['held', 'stun', 'thrown', 'down'].includes(e.state)) {
       e.beat = 0; e.face = dir + Math.PI; e.set('evade', .34); e.vel.set(Math.sin(dir), 0, Math.cos(dir)).multiplyScalar(7); e.rest = 0; return;
     }
@@ -158,7 +175,7 @@ export class Game {
   kill(e, dir) {
     e.alive = false; this.kos++; e.set('dead', 1.6); e.face = dir + Math.PI;
     if (e.armed) e.rig.arm(null); e.vel.set(Math.sin(dir), 0, Math.cos(dir)).multiplyScalar(e.k.heavy ? 3 : 7);
-    if (!this.enemies.some(o => o.alive) && this.wave === WAVES.length - 1) { this.slow = 1.3; this.hooks.toast('FINISH!'); }
+    if (this.lastOne()) { this.slow = 1.3; this.hooks.toast('FINISH!'); }
   }
   explode(b) {
     if (!b.alive) return; b.alive = false; this.scene.remove(b.g);
@@ -170,7 +187,7 @@ export class Game {
   }
   hurtHero(dmg, dir) {
     const h = this.hero; if (h.safe > 0 || !h.alive) return;
-    h.hp = Math.max(0, h.hp - dmg); this.combo = 0; h.safe = .75; h.grab = null; sfx.hurt(); this.shake = .25; this.stop = .06;
+    h.hp = Math.max(0, h.hp - dmg); this.combo = 0; h.safe = .75; h.grab = null; sfx.hurt(); this.buzz(45); this.shake = .25; this.stop = .06;
     this.fx.sparks(V(h.pos.x, 1.25, h.pos.z), 0xff4455, 14); this.hooks.flash();
     h.vel.set(Math.sin(dir), 0, Math.cos(dir)).multiplyScalar(dmg > 18 ? 7 : 3.5); h.face = dir + Math.PI;
     if (h.hp <= 0) { h.alive = false; h.set('dead', 1); this.end(false); }
@@ -178,7 +195,29 @@ export class Game {
   }
   end(won) {
     if (this.over !== null) return;
-    this.over = won; this.hooks.over(won, { kos: this.kos, best: this.best, hp: this.hero.hp });
+    this.over = won; this.hooks.over(won, { kos: this.kos, best: this.best, hp: this.hero.hp / this.hero.hpMax });
+  }
+  buzz(ms) { this.hooks.buzz?.(ms); }
+  crowd() { return (this.level.index || 0) >= 3 ? 3 : 2; }
+  lastOne() { const L = this.level; return !L.survive && !L.ringout && this.wave >= L.waves.length - 1 && !this.enemies.some(e => e.alive); }
+  addEnemies(list) { const w = this.level.waves; this.level = { ...this.level, waves: [list] }; const i = this.wave; this.spawn(0); this.wave = i; this.level.waves = w; }
+  win() { this.hero.set('win', .5); for (const e of this.enemies) if (e.alive && this.level.survive) this.damage(e, 999, this.hero.dirTo(e.pos), 6, true); this.end(true); }
+  objective() {
+    const L = this.level;
+    if (L.survive) return `SURVIVE ${Math.max(0, Math.ceil(L.survive - this.clock))}s`;
+    if (L.ringout) return `OFF THE ROOF ${Math.min(this.ringouts, L.ringout)}/${L.ringout}`;
+    return `WAVE ${this.wave + 1}/${L.waves.length}`;
+  }
+  flow(dt) {
+    const L = this.level, alive = this.enemies.filter(e => e.alive).length;
+    if (L.survive) { this.clock += dt; if (this.clock >= L.survive) return this.win();
+      this.wait -= dt; if (alive === 0 || (alive < 3 && this.wait <= -5)) { this.spawn(++this.next); this.wait = 1; } return; }
+    if (L.ringout) { if (this.ringouts >= L.ringout) { this.slow = .8; return this.win(); } if (alive > 1) return; }
+    else if (alive) return;
+    this.wait -= dt; if (this.wait > 0) return;
+    if (!L.ringout && this.wave >= L.waves.length - 1) return this.win();
+    const h = this.hero; h.hp = Math.min(h.hpMax, h.hp + 15); this.spawn(++this.next); this.wait = 1.1;
+    if (!L.ringout) this.hooks.toast(this.next === L.waves.length - 1 ? (L.waves[this.next][0] === 'boss' ? 'THE DRAINER' : 'FINAL WAVE') : 'WAVE ' + (this.next + 1));
   }
 
   // ---- per frame
@@ -189,30 +228,26 @@ export class Game {
     this.updateHero(dt);
     for (const e of this.enemies) this.updateEnemy(e, dt);
     this.separate();
+    if (this.running && this.over === null) this.hazards.update(dt, this);
     this.fx.update(dt);
     const h = this.hero;
     this.scarf.update(Math.min(dt, .033), this.neckPoint(), this.running ? V(-Math.sin(h.face), 0, -Math.cos(h.face)) : V(.95, 0, -.3), this.eye);
     if (!this.running) return;
     this.comboT -= dt; if (this.comboT <= 0) this.combo = 0;
     this.enemies = this.enemies.filter(e => { if (e.gone) this.scene.remove(e.rig.root); return !e.gone; });
-    if (this.over === null && !this.enemies.some(e => e.alive)) {
-      this.wait -= dt;
-      if (this.wait <= 0) {
-        if (this.wave >= WAVES.length - 1) { h.set('win', .5); this.end(true); }
-        else { h.hp = Math.min(100, h.hp + 25); this.spawn(++this.wave); this.hooks.toast(this.wave === WAVES.length - 1 ? 'FINAL WAVE' : 'WAVE ' + (this.wave + 1)); this.wait = 1.1; }
-      }
-    }
+    if (this.over === null) this.flow(dt);
   }
   updateHero(dt) {
-    const h = this.hero; h.t += dt; h.time += dt; h.safe -= dt; h.cool -= dt;
+    const h = this.hero; h.t += dt; h.time += dt; h.safe -= dt; h.cool -= dt; h.dcool -= dt;
     const mag = Math.min(1, Math.hypot(input.x, input.y)), live = this.running && h.alive && this.over === null;
     let target, rate = 16;
     if (live) {
       const canCancel = h.state === 'free' || (h.state === 'attack' && h.u > .62) || (h.state === 'whip' && h.u > .5) || (h.state === 'throw' && h.u > .8);
-      if (h.state !== 'dodge' && h.state !== 'dead' && (h.state !== 'hurt' || h.u > .6) && take('dodge')) {
+      if (h.state !== 'dodge' && h.state !== 'dead' && h.dcool <= 0 && (h.state !== 'hurt' || h.u > .6) && take('dodge')) {
+        h.dcool = .55;
         const a = this.stickAngle() ?? h.face + Math.PI; h.face = a; h.set('dodge', .42); h.safe = .36; h.vel.set(Math.sin(a), 0, Math.cos(a)).multiplyScalar(11.5); sfx.swish();
       } else if (canCancel && take('scarf')) this.startScarf();
-      else if (canCancel && take('attack', 400)) {
+      else if (canCancel && (take('attack', 400) || input.held.attack)) {
         const armed = !!h.rig.heldKind, prev = h.state === 'attack' ? ATTACKS[h.atk].next : null;
         this.startAttack(prev && !!ATTACKS[prev].armed === armed ? prev : armed ? 'swingA' : 'jab');
       }
@@ -227,12 +262,15 @@ export class Game {
       case 'hurt': target = sample(CLIPS.hurt, h.u); rate = 30; if (h.u >= 1) h.set('free'); break;
       case 'dead': target = sample(CLIPS.fall, h.u); break;
       case 'win': target = sample(CLIPS.win, h.u); rate = 9; break;
-      default:
-        if (live && mag > .12) {
-          const a = Math.atan2(input.x, input.y), sp = 4.7 * mag; h.face = turn(h.face, a, 1 - Math.exp(-dt * 18));
-          h.pos.x += Math.sin(a) * sp * dt; h.pos.z += Math.cos(a) * sp * dt; h.phase += sp * dt * 2.5; target = run(h.phase, !!h.rig.heldKind);
-        } else target = idle(h.time, !!h.rig.heldKind);
+      default: {
+        const want = live && mag > .12 ? V(input.x / mag, 0, input.y / mag).multiplyScalar(5 * Math.max(.4, mag)) : V();
+        this.mv.lerp(want, 1 - Math.exp(-dt * (want.lengthSq() ? 14 : 20)));
+        const sp = this.mv.length();
+        if (sp > .6) { h.face = turn(h.face, Math.atan2(this.mv.x, this.mv.z), 1 - Math.exp(-dt * 16)); h.pos.addScaledVector(this.mv, dt); h.phase += sp * dt * 2.35; target = run(h.phase, !!h.rig.heldKind); rate = 20; }
+        else { target = idle(h.time, !!h.rig.heldKind); rate = 12; }
+      }
     }
+    if (h.state !== 'free') this.mv.multiplyScalar(Math.exp(-dt * 12));
     h.pos.x += h.vel.x * dt; h.pos.z += h.vel.z * dt; h.vel.multiplyScalar(Math.exp(-dt * (h.state === 'dodge' ? 4.5 : 10)));
     h.pos.x = clamp(h.pos.x, -HALF_X + .35, HALF_X - .35); h.pos.z = clamp(h.pos.z, -HALF_Z + .35, HALF_Z - .35);
     h.animate(dt, target, rate);
@@ -247,13 +285,13 @@ export class Game {
       case 'free': {
         e.rest -= dt; e.face = turn(e.face, e.dirTo(h.pos), 1 - Math.exp(-dt * 9));
         const busy = this.enemies.filter(o => o !== e && o.alive && (o.state === 'windup' || o.state === 'strike')).length;
-        const want = e.rest <= 0 && busy < 2 ? e.k.reach * .8 : 2.3;
+        const want = e.rest <= 0 && busy < this.crowd() ? e.k.reach * .8 : 2.3;
         let move = d > want + .15 ? 1 : d < want - .5 ? -.55 : 0;
         if (!this.running || !h.alive || this.over !== null) move = 0;
         const sp = e.k.speed * move;
         e.pos.x += Math.sin(e.face) * sp * dt; e.pos.z += Math.cos(e.face) * sp * dt;
         if (move) { e.phase += Math.abs(sp) * dt * 2.6; target = run(move > 0 ? e.phase : -e.phase, e.armed); } else target = idle(e.time, e.armed);
-        if (this.running && h.alive && this.over === null && e.rest <= 0 && busy < 2 && d <= e.k.reach) { e.set('windup', e.k.windup); sfx.warn(); this.fx.ring(V(e.pos.x, .05, e.pos.z), 0xffdd33, e.k.reach, .4, e.k.windup); }
+        if (this.running && h.alive && this.over === null && e.rest <= 0 && busy < this.crowd() && d <= e.k.reach) { e.set('windup', e.k.windup); sfx.warn(); this.fx.ring(V(e.pos.x, .05, e.pos.z), 0xffdd33, e.k.reach, .4, e.k.windup); }
         break; }
       case 'windup': target = sample(CLIPS.windup, e.u); if (e.u < .7) e.face = turn(e.face, e.dirTo(h.pos), 1 - Math.exp(-dt * 8));
         if (e.u >= 1) { e.set('strike', .42); sfx.swish(); if (!e.k.heavy) e.vel.set(Math.sin(e.face), 0, Math.cos(e.face)).multiplyScalar(3); } break;
@@ -296,7 +334,7 @@ export class Game {
       if (over <= 0 || e.state === 'drop') continue;
       const speed = e.vel[axis] * sign;
       if (!walled(side, along) && speed > 2.2 && !(e.k.heavy && e.alive)) {
-        if (e.alive) { e.alive = false; this.kos++; this.hooks.toast('OFF THE ROOF!'); this.combo++; this.comboT = 2.2; if (!this.enemies.some(o => o.alive) && this.wave === WAVES.length - 1) this.slow = 1; }
+        if (e.alive) { e.alive = false; this.kos++; this.ringouts++; this.hooks.toast('OFF THE ROOF!'); this.combo++; this.comboT = 2.2; if (this.lastOne()) this.slow = 1; }
         if (this.hero.grab === e) this.hero.grab = null;
         e.set('falling'); e.fallV = 3; e.vel[axis] = sign * Math.max(speed, 5); sfx.swish(); return;
       }

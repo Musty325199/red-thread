@@ -1,21 +1,30 @@
-// Left side of the screen: move stick. Right side: buttons. Keys work on a computer.
-export const input = { x: 0, y: 0, pressed: {} };
-export function setupInput(zone, stick, knob, buttons, onAny) {
-  let id = null, ox = 0, oy = 0; const R = 52;
-  const end = e => { if (e.pointerId !== id) return; id = null; input.x = input.y = 0; stick.classList.remove('on'); };
-  zone.addEventListener('pointerdown', e => { e.preventDefault(); onAny(); if (id !== null) return; id = e.pointerId; ox = e.clientX; oy = e.clientY;
+// Thumb stick on one side, buttons on the other. Keys work on a computer.
+export const input = { x: 0, y: 0, pressed: {}, held: {} };
+export function setupInput(zone, stick, knob, buttons) {
+  let id = null, ox = 0, oy = 0; const R = 50;
+  const rest = () => { id = null; input.x = input.y = 0; stick.classList.remove('on'); stick.style.left = stick.style.top = ''; knob.style.transform = 'translate(-50%,-50%)'; };
+  const move = e => { if (e.pointerId !== id) return; let dx = e.clientX - ox, dy = e.clientY - oy; const d = Math.hypot(dx, dy);
+    if (d > R * 1.5) { ox += dx * (1 - R * 1.5 / d); oy += dy * (1 - R * 1.5 / d); dx = e.clientX - ox; dy = e.clientY - oy; stick.style.left = ox + 'px'; stick.style.top = oy + 'px'; }   // the stick follows your thumb
+    const l = Math.hypot(dx, dy); if (l > R) { dx *= R / l; dy *= R / l; }
+    input.x = l < 7 ? 0 : dx / R; input.y = l < 7 ? 0 : dy / R; knob.style.transform = `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`; };
+  zone.addEventListener('pointerdown', e => { e.preventDefault(); if (id !== null) return; id = e.pointerId; ox = e.clientX; oy = e.clientY;
     try { zone.setPointerCapture(id); } catch {}
-    stick.style.left = ox + 'px'; stick.style.top = oy + 'px'; stick.classList.add('on'); knob.style.transform = 'translate(-50%,-50%)'; });
-  zone.addEventListener('pointermove', e => { if (e.pointerId !== id) return; let dx = e.clientX - ox, dy = e.clientY - oy;
-    const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; }
-    input.x = dx / R; input.y = dy / R; knob.style.transform = `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`; });
-  zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end); zone.addEventListener('lostpointercapture', end);
-  for (const b of buttons) b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); onAny(); input.pressed[b.dataset.act] = performance.now(); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 110); });
-  const keys = {}; const map = { j: 'attack', k: 'scarf', l: 'dodge', ' ': 'dodge' };
+    stick.style.left = ox + 'px'; stick.style.top = oy + 'px'; stick.classList.add('on'); });
+  zone.addEventListener('pointermove', move);
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) zone.addEventListener(n, e => { if (e.pointerId === id) rest(); });
+  for (const b of buttons) {
+    const act = b.dataset.act, up = () => { input.held[act] = false; b.classList.remove('hit'); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); input.pressed[act] = performance.now(); input.held[act] = true; b.classList.add('hit'); });
+    for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, up);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  }
+  const keys = {}, map = { j: 'attack', k: 'scarf', l: 'dodge', ' ': 'dodge' };
   const dir = () => { input.x = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0); input.y = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0); };
-  addEventListener('keydown', e => { const k = e.key.toLowerCase(); onAny(); if (map[k]) input.pressed[map[k]] = performance.now(); keys[k] = true; dir(); });
-  addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; dir(); });
-  addEventListener('blur', () => { for (const k in keys) delete keys[k]; input.x = input.y = 0; id = null; stick.classList.remove('on'); });
+  addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (map[k]) { if (!e.repeat) input.pressed[map[k]] = performance.now(); input.held[map[k]] = true; } keys[k] = true; dir(); });
+  addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (map[k]) input.held[map[k]] = false; keys[k] = false; dir(); });
+  const clear = () => { for (const k in keys) delete keys[k]; input.held = {}; input.pressed = {}; rest(); };
+  addEventListener('blur', clear);
+  return clear;
 }
 // a press stays "live" briefly, so tapping early in a combo still counts
 export function take(act, ms = 260) {

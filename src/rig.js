@@ -49,7 +49,8 @@ export const STYLES = {
   hero:   { body: 0xf4f6fb, joint: 0xe52d3f, eye: 0x18e0ff, t: 1, size: 1 },
   grunt:  { body: 0x6d7488, joint: 0x2a2e3c, eye: 0xffffff, t: 1, size: 1 },
   shadow: { body: 0x7a3cf0, joint: 0x1d0f45, eye: 0x57f0ff, t: .86, size: .94 },
-  brute:  { body: 0x2f9e57, joint: 0x0f3b22, eye: 0xffd21f, t: 1.7, size: 1.22 },
+  brute:  { body: 0x2f9e57, joint: 0x0f3b22, eye: 0xffd21f, t: 1.7, size: 1.22, pads: true },
+  boss:   { body: 0x15131f, joint: 0x6c4bd6, eye: 0xc9a0ff, t: 1.85, size: 1.5, pads: true, horns: true },
 };
 
 const solve = (() => {
@@ -68,8 +69,8 @@ const seg = (() => { const d = V(); return (m, a, b, len) => {
   m.position.copy(a).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(Y, d.normalize()); m.scale.y = L / len; }; })();
 
 export class Rig {
-  constructor(name) {
-    const o = this.style = STYLES[name], t = o.t, c = o.body;
+  constructor(name, look) {
+    const o = this.style = { ...STYLES[name], ...look }, t = o.t, c = o.body;
     this.root = new T.Group(); this.body = new T.Group(); this.root.add(this.body);
     this.root.scale.setScalar(o.size);
     const B = this.body;
@@ -77,7 +78,7 @@ export class Rig {
     this.neckM = tube(B, .08 * t, .06 * t, .17, c);
     this.pelvis = ball(B, +(.095 * t).toFixed(3), c); this.chestM = ball(B, +(.14 * t).toFixed(3), c);
     const head = this.head = new T.Group(); B.add(head);
-    const hr = name === 'brute' ? .21 : .23; ball(head, hr, c);
+    const hr = o.pads ? .21 : .23; ball(head, hr, c);
     for (const s of [-1, 1]) { const e = box(head, .085, .034, .03, o.eye, 1, false);
       e.position.set(s * .082, .015, hr * .97); e.rotation.set(0, s * .36, s * .32); }
     this.arms = [1, -1].map(s => ({ s,
@@ -102,12 +103,19 @@ export class Rig {
     ball(g, +(.062 * t).toFixed(3), o.joint).position.z = .145; return g; }
   extras(name, B, head, hr) {
     const ring = (p, r, tu, c) => { const m = mesh(p, geo(`t${r},${tu}`, () => new T.TorusGeometry(r, tu, 8, 24)), c); m.rotation.x = Math.PI / 2; return m; };
-    if (name === 'hero') { ring(head, +(hr * .99).toFixed(3), .028, 0xe52d3f).position.y = .085;
+    const o = this.style;
+    if (name === 'hero') {
+      if (o.hat === 'band') ring(head, +(hr * .99).toFixed(3), .028, 0xe52d3f).position.y = .085;
+      if (o.hat === 'hood') { const h = mesh(head, new T.SphereGeometry(hr * 1.14, 20, 14, 0, Math.PI * 2, 0, 1.12), 0x14161f); h.rotation.x = -.32;
+        mesh(head, new T.SphereGeometry(hr * 1.07, 20, 8, 0, Math.PI * 2, 1.75, 1), 0x14161f); }
+      if (o.hat === 'straw') { const h = mesh(head, new T.ConeGeometry(.42, .19, 24), 0xc9a45c); h.position.y = .21; ring(head, .2, .022, 0xe52d3f).position.y = .14; }
+      if (o.hat === 'mask') mesh(head, new T.SphereGeometry(hr * 1.04, 20, 8, -.2, Math.PI + .4, 1.72, .75), 0x1c2340);
       this.belt = ring(B, .1, .035, 0xe52d3f); this.wrap = ring(B, .105, .05, 0xe52d3f); }
     if (name === 'grunt') ring(head, +(hr * .99).toFixed(3), .034, 0x1b1d28).position.y = .09;
     if (name === 'shadow') { const h = mesh(head, new T.SphereGeometry(hr * 1.13, 20, 14, 0, Math.PI * 2, 0, 1.15), 0x231252); h.rotation.x = -.3;
       mesh(head, new T.SphereGeometry(hr * 1.06, 20, 8, 0, Math.PI * 2, 1.75, 1), 0x231252); }
-    if (name === 'brute') this.pads = [1, -1].map(s => { const g = new T.Group(); B.add(g);
+    if (o.horns) for (const s of [-1, 1]) { const k = cone(head, .06, .26, 0xc9a0ff); k.position.set(s * .15, .2, 0); k.rotation.z = -s * .6; }
+    if (o.pads) this.pads = [1, -1].map(s => { const g = new T.Group(); B.add(g);
       ball(g, .19, 0x596072).scale.set(1, .75, 1); const k = cone(g, .06, .18, 0xdfe8f5); k.position.set(s * .05, .17, 0); k.rotation.z = -s * .35; return { g, s }; });
   }
   arm(kind) {
