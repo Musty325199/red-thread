@@ -52,8 +52,6 @@ export const LEVELS = [
 // chapters two and three replay the city harder: more enemies, new hazards, tougher bosses
 export const CHAPTERS = [{ name: 'Grey City', need: 0 }, { name: 'Black Rain', need: 30 }, { name: 'No Colour', need: 70 }, { name: 'Iron Night', need: 115 }, { name: 'Deep Ink', need: 165 }, { name: 'Last Thread', need: 215 }];
 export const HP_MUL = [1, 1.3, 1.6, 1.85, 2.1, 2.35], DMG_MUL = [1, 1.15, 1.28, 1.38, 1.46, 1.54];
-// only a few new roofs open each day, so the city lasts weeks
-export const DAILY_NEW = 6;
 const BASE = [...LEVELS];
 for (let c = 1; c < CHAPTERS.length; c++) for (const l of BASE) {
   const hard = Math.min(c, 2);
@@ -146,18 +144,14 @@ export const STORY = {
   15: ['There he is. The Drainer.', 'Take it all back.'],
 };
 const fresh = () => ({ coins: 0, stars: [], weapons: ['fists'], weapon: null, up: { health: 0, power: 0, scarf: 0 }, moves: [], outfits: ['classic'], outfit: 'classic',
-  difficulty: 'normal', best: 0, wlevel: {}, total: {}, got: [], mission: {}, streak: 0, lastDay: '', fresh: {}, rush: -1, xp: 0, daily: '', seen: [], sound: true, music: true, buzz: true, lefty: false });
+  difficulty: 'normal', best: 0, wlevel: {}, total: {}, got: [], mission: {}, streak: 0, lastDay: '', rush: -1, xp: 0, daily: '', seen: [], sound: true, music: true, buzz: true, lefty: false });
 export const save = fresh();
 try {
   Object.assign(save, JSON.parse(localStorage.getItem('rt.save') || '{}'));
   if (!localStorage.getItem('rt.save')) save.coins = +localStorage.getItem('rt.coins') || 0;
 } catch {}
 export function persist() { try { localStorage.setItem('rt.save', JSON.stringify(save)); } catch {} }
-export const newLeft = () => save.fresh.day === today() ? Math.max(0, DAILY_NEW - save.fresh.n) : DAILY_NEW;
-export const countNew = () => { if (save.fresh.day !== today()) save.fresh = { day: today(), n: 0 }; save.fresh.n++; };
-// reachable: earned it. unlocked: earned it and today still has room for a new roof
-export const reachable = i => i === 0 || ((save.stars[i - 1] || 0) > 0 && stars() >= CHAPTERS[Math.floor(i / 16)].need);
-export const unlocked = i => (save.stars[i] || 0) > 0 || (reachable(i) && newLeft() > 0);
+export const unlocked = i => i === 0 || ((save.stars[i - 1] || 0) > 0 && stars() >= CHAPTERS[Math.floor(i / 16)].need);
 export const nextLevel = () => { const i = LEVELS.findIndex((_, k) => !(save.stars[k] > 0)); return i < 0 ? LEVELS.length - 1 : i; };
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 export function dailyLevel() {

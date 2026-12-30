@@ -89,7 +89,7 @@ export class Game {
   // ---- who is on the roof
   spawn(kind, x, z, delay = 0) {
     const D = this.load.diff, up = this.level.index || 0, k = kind === 'boss' ? BOSSES[this.level.boss] : KINDS[kind];
-    const ch = this.level.chapter || 0, ramp = this.level.type === 'endless' ? 1 + this.clock / 200 : 1, hpMul = ramp * D.hp * HP_MUL[ch] * (k.boss ? 1 : 1 + up * .035), dmgMul = ramp * D.dmg * DMG_MUL[ch] * (k.boss ? 1 : 1 + up * .025);
+    const ch = this.level.chapter || 0, ramp = this.level.type === 'endless' ? 1 + this.clock / 200 : 1, hpMul = ramp * D.hp * HP_MUL[ch] * (k.boss ? 1 : 1 + up * .035), dmgMul = ramp * D.dmg * DMG_MUL[ch] * (ch === 0 && this.level.index < 6 ? .55 + this.level.index * .075 : 1) * (k.boss ? 1 : 1 + up * .025);
     const e = new Actor(this.scene, k.style, x, z, k.look);
     e.kind = kind; e.k = { ...k, hp: Math.round(k.hp * hpMul), dmg: Math.round((k.dmg || 0) * dmgMul), rest: k.rest * D.rest };
     e.hp = e.k.hp; e.rest = .9 + delay * 2 + Math.random(); e.armed = !!k.weapon; if (k.weapon) e.rig.arm(k.weapon); e.set('drop', .5 + delay);
@@ -241,7 +241,7 @@ export class Game {
       return;
     }
     if (e.state === 'juggle') { e.t = Math.min(e.t, .4); return; }
-    if (!down && (e.state === 'windup' || e.state === 'strike') && ((this.level.index || 0) >= 2 || this.level.chapter > 0 || this.load.diff === DIFF.hard)) return;
+    if (!down && (e.state === 'windup' || e.state === 'strike') && ((this.level.index || 0) >= 4 || this.level.chapter > 0 || this.load.diff === DIFF.hard)) return;
     if (e.k.heavy) { if (down && e.state !== 'strike') e.set('hurt', .35); else if (e.state === 'free') e.set('hurt', .2); }
     else if (down) e.set('down', 1.35);
     else if (!['held', 'stun', 'down'].includes(e.state)) e.set('hurt', .3);

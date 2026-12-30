@@ -136,6 +136,5 @@ h2{font-size:30px;font-weight:900;font-style:italic;line-height:1.05;text-shadow
 #storyText p{font-size:20px;font-weight:800;font-style:italic;line-height:1.4;max-width:320px;margin:0 auto 16px;opacity:0;animation:fade .7s forwards}
 @media (orientation:portrait) and (max-height:700px){h1{font-size:38px}#home .tabs.three{margin-bottom:8px}#home .tab{padding:9px 2px}}
 @media (orientation:landscape) and (max-height:520px){#home{padding-top:6px;padding-bottom:6px}h1{font-size:30px}#rank{margin-top:2px}#home .tabs{max-width:300px;margin:6px 0 0}#home .tabs.three{margin:0 0 6px}#home .tab{padding:7px 2px}#home .go{padding:7px 16px;font-size:20px}}
-#fresh{margin:8px 0 6px;flex:none}
-#chapters{gap:6px;margin-bottom:0}
+#chapters{gap:6px;margin-bottom:10px}
 #chapters .tab{font-size:11px;padding:8px 2px}

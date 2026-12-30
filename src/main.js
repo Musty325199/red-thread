@@ -5,7 +5,7 @@ import { FX } from './fx.js';
 import { Game } from './game.js';
 import { input, setupInput } from './input.js';
 import { sfx, unlock, setAudio, audioState } from './sfx.js';
-import { LEVELS, CHAPTERS, WEAPONS, UPGRADES, UP_COST, WEAPON_COST, MOVES, OUTFITS, GOAL_TEXT, STORY, DIFF, RANKS, rankOf, rankXp, ACHIEVEMENTS, missions, record, progress, dailyLogin, week, rushLevel, dailyLevel, endlessLevel, today, stars, save, persist, unlocked, nextLevel, loadout, reachable, newLeft, countNew, DAILY_NEW } from './data.js';
+import { LEVELS, CHAPTERS, WEAPONS, UPGRADES, UP_COST, WEAPON_COST, MOVES, OUTFITS, GOAL_TEXT, STORY, DIFF, RANKS, rankOf, rankXp, ACHIEVEMENTS, missions, record, progress, dailyLogin, week, rushLevel, dailyLevel, endlessLevel, today, stars, save, persist, unlocked, nextLevel, loadout } from './data.js';
 
 const $ = id => document.getElementById(id);
 const renderer = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
@@ -41,7 +41,6 @@ const hooks = {
     if (won && L.daily && save.daily !== today()) { save.daily = today(); coins += 500; extra.push('Daily reward +500'); }
     if (won && L.rush && save.rush !== week()) { save.rush = week(); coins += 1500; extra.push('Weekly reward +1500'); }
     if (L.type === 'endless' && r.kos > save.best) { save.best = r.kos; extra.push('New Endless record'); }
-    if (first) countNew();
     save.coins += coins; if (campaign && won) save.stars[L.n] = Math.max(save.stars[L.n] || 0, got);
     for (const [t, c] of record({ kos: r.kos, boss: r.boss, ringout: r.ringout, barrel: r.barrel, back: r.back, combo: r.best, wins: won ? 1 : 0 })) extra.push(`${t} +${c}`);
     save.xp += r.kos * 5 + got * 20;
@@ -52,7 +51,7 @@ const hooks = {
       $('rTitle').textContent = won ? (L.n === LEVELS.length - 1 ? 'THE COLOUR RETURNS' : L.n !== undefined && L.index === 15 ? 'CHAPTER CLEARED' : 'ROOF CLEARED') : L.type === 'endless' ? `${r.kos} KNOCKED OUT` : 'THE THREAD SNAPPED';
       $('rStars').innerHTML = won && campaign ? starRow(got) : '';
       $('rStats').innerHTML = `<span><b>${r.kos}</b>KO</span><span><b>${r.best}</b>best combo</span><span><b>+${coins}</b>coins</span>`;
-      $('rHint').innerHTML = [...(campaign ? L.goals.map(([k, v], i) => `${met[i] ? '★' : '☆'} ${GOAL_TEXT[k](v)}`) : []), ...extra.slice(0, 4), ...(won ? [] : ['Buy upgrades, then try again']), ...(first && !newLeft() ? [`${DAILY_NEW} new roofs done today. More open tomorrow`] : [])].join('<br>');
+      $('rHint').innerHTML = [...(campaign ? L.goals.map(([k, v], i) => `${met[i] ? '★' : '☆'} ${GOAL_TEXT[k](v)}`) : []), ...extra.slice(0, 4), ...(won ? [] : ['Buy upgrades, then try again'])].join('<br>');
       const nxt = campaign && L.n < LEVELS.length - 1 && unlocked(L.n + 1);
       $('next').hidden = !(won && nxt);
       $('again').textContent = won ? 'REPLAY' : 'TRY AGAIN';
@@ -92,14 +91,13 @@ const starRow = n => [0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}">★</i>
 const card = (cls, data, title, info, tag) => `<button class="card ${cls}" ${data}><span><b>${title}</b><small>${info}</small></span><em>${tag}</em></button>`;
 const coin = n => `${n} ●`;
 const render = {
-  home() { const L = LEVELS[nextLevel()]; $('playSub').textContent = unlocked(L.n) ? `${L.chapter + 1}-${L.index + 1} · ${L.name}` : !reachable(L.n) ? `EARN ${CHAPTERS[L.chapter].need - stars()} MORE ★` : 'NEW ROOFS TOMORROW';
+  home() { const L = LEVELS[nextLevel()]; $('playSub').textContent = unlocked(L.n) ? `${L.chapter + 1}-${L.index + 1} · ${L.name}` : `EARN ${CHAPTERS[L.chapter].need - stars()} MORE ★`;
     const r = rankOf(save.xp); $('rank').textContent = `${RANKS[r]} · ${stars()} ★`;
     $('dailySub').textContent = save.daily === today() ? 'DONE' : '+500'; $('rushSub').textContent = save.rush === week() ? 'DONE' : '+1500'; $('endSub').textContent = `BEST ${save.best}`; },
   levels() {
     $('chapters').innerHTML = CHAPTERS.map((c, i) => `<button class="tab ${i === chapter ? 'on' : ''}" data-chapter="${i}">${c.name}${stars() < c.need ? `<br>${c.need} ★` : ''}</button>`).join('');
-    $('fresh').textContent = `${newLeft()} of ${DAILY_NEW} new roofs left today`;
     $('levelList').innerHTML = LEVELS.slice(chapter * 16, chapter * 16 + 16).map(l => card(unlocked(l.n) ? '' : 'locked', `data-level="${l.n}"`, `${l.index + 1}. ${l.name}`, l.goal,
-      unlocked(l.n) ? `<span class="stars">${starRow(save.stars[l.n] || 0)}</span>` : reachable(l.n) ? 'TOMORROW' : 'LOCKED')).join(''); },
+      unlocked(l.n) ? `<span class="stars">${starRow(save.stars[l.n] || 0)}</span>` : 'LOCKED')).join(''); },
   shop() { $('shopList').innerHTML = WEAPONS.map(w => { const own = !w.id || save.weapons.includes(w.id), on = save.weapon === w.id, lv = save.wlevel[w.id] || 0;
     return card(on ? 'on' : '', `data-weapon="${w.id || ''}"`, w.name + (lv ? ` +${lv}` : ''), w.info, on ? 'EQUIPPED' : own ? 'EQUIP' : coin(w.price))
       + (on && w.id && lv < 5 ? card('sub', `data-forge="${w.id}"`, `Sharpen ${w.name}`, '+10% damage, +2 swings', coin(WEAPON_COST[lv])) : ''); }).join(''); },
@@ -133,7 +131,7 @@ document.addEventListener('click', ev => {
   if (b.id === 'pauseBtn') { clearInput(); return show('pause'); }
   if (b.id === 'resume') { sfx.tap(); return show('play'); }
   if (d.chapter !== undefined) { chapter = +d.chapter; sfx.tap(); }
-  if (d.level !== undefined) { const n = +d.level; if (!unlocked(n)) { sfx.no(); const c = CHAPTERS[Math.floor(n / 16)]; return note(stars() < c.need ? `Earn ${c.need - stars()} more stars` : reachable(n) ? 'Opens tomorrow' : 'Clear the level before it first'); } sfx.tap(); return play(LEVELS[n]); }
+  if (d.level !== undefined) { const n = +d.level; if (!unlocked(n)) { sfx.no(); const c = CHAPTERS[Math.floor(n / 16)]; return note(stars() < c.need ? `Earn ${c.need - stars()} more stars` : 'Clear the level before it first'); } sfx.tap(); return play(LEVELS[n]); }
   if (d.weapon !== undefined) { const w = WEAPONS.find(x => (x.id || '') === d.weapon);
     if (w.id && !save.weapons.includes(w.id)) { if (!spend(w.price)) return; save.weapons.push(w.id); } else sfx.tap(); save.weapon = w.id; }
   if (d.forge) { const n = save.wlevel[d.forge] || 0; if (n >= 5 || !spend(WEAPON_COST[n])) return; save.wlevel[d.forge] = n + 1; }
