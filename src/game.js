@@ -8,6 +8,9 @@ import { input, take } from './input.js';
 import { Hazards } from './hazards.js';
 import { KINDS, BOSSES, DIFF, HP_MUL, DMG_MUL } from './data.js';
 import { moves } from './moves.js';
+import { DogRig, DroneRig } from './foes.js';
+import { STYLES } from './rig.js';
+import { makeCrate } from './world.js';
 
 const POWER = { bat: 1, blade: 1.25, hammer: 1.6, spear: 1.15, sticks: .85, chain: 1, bow: 1, knives: 1 };
 const FIRST = { spear: 'poke', sticks: 'tick', chain: 'lash', bow: 'shoot', knives: 'toss' };
@@ -40,8 +43,8 @@ const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 const HURTABLE = e => e.alive && !['falling', 'drop', 'evade', 'blink'].includes(e.state);
 
 class Actor {
-  constructor(scene, style, x, z, look) {
-    this.rig = new Rig(style, look); this.pos = this.rig.root.position; this.pos.set(x, 0, z); scene.add(this.rig.root);
+  constructor(scene, style, x, z, look, body) {
+    this.rig = body === 'dog' ? new DogRig(STYLES.dog) : body === 'drone' ? new DroneRig(STYLES.drone) : new Rig(style, look); this.pos = this.rig.root.position; this.pos.set(x, 0, z); scene.add(this.rig.root);
     this.vel = V(); this.face = 0; this.pose = { ...GUARD }; this.state = 'free'; this.t = 0; this.dur = 0; this.phase = Math.random() * 6; this.time = Math.random() * 9;
     this.radius = .42 * Math.max(1, this.rig.style.size * this.rig.style.t * .85); this.alive = true;
   }
@@ -69,7 +72,7 @@ export class Game {
   }
   clear() {
     for (const e of this.enemies) this.scene.remove(e.rig.root);
-    for (const o of [...this.barrels.map(b => b.g), ...this.shots.map(s => s.m), ...this.orbs.map(o => o.m)]) this.scene.remove(o);
+    for (const o of [...(this.crates || []).map(c => c.g), ...(this.lasers || []), ...this.barrels.map(b => b.g), ...this.shots.map(s => s.m), ...this.orbs.map(o => o.m)]) this.scene.remove(o);
     if (this.friend) { this.scene.remove(this.friend.rig.root); this.friend = null; }
     this.enemies = []; this.barrels = []; this.shots = []; this.orbs = []; this.fx.clear();
   }
@@ -77,9 +80,10 @@ export class Game {
   reset(level, load) {
     this.clear(); this.load = load; this.dress(load.outfit); this.level = level;
     const start = !!level, L = level || { foes: {}, barrels: 0, place: 'roof' };
-    this.world.set(level ? L.place : 'home', level ? this.colour ?? 1 : 1);
+    this.world.set(level ? L.place : 'home', level ? this.colour ?? 1 : 1, L.chapter === 1);
     this.barrels = BARRELS.slice(0, L.barrels || 0).map(([x, z]) => makeBarrel(this.scene, x, z));
-    this.hazards.set(L); this.mv.set(0, 0, 0);
+    this.hazards.set(L); this.mv.set(0, 0, 0); this.lasers = []; this.captain = false;
+    this.crates = [[-5.6, .4], [5.5, 1.2], [-2.6, -3.7]].slice(0, L.crates || 0).map(([x, z], i) => makeCrate(this.scene, x, z, i));
     const h = this.hero; h.pos.set(0, 0, 1.2); h.face = Math.PI; h.vel.set(0, 0, 0); h.set('free'); h.rig.arm(null); h.rig.root.visible = true; h.rig.root.rotation.set(0, 0, 0);
     Object.assign(h, { hpMax: load.hp, hp: load.hp, safe: 0, cool: 0, dcool: 0, durability: 0, grab: null, alive: true, rage: 0, counterT: 0 }); Object.assign(h.pose, GUARD);
     if (start && load.weapon) { h.rig.arm(load.weapon); h.durability = ({ hammer: 12, bow: 24, knives: 30, sticks: 30 }[load.weapon] || 16) + load.wlevel * 2; }
@@ -105,8 +109,9 @@ export class Game {
   spawn(kind, x, z, delay = 0) {
     const D = this.load.diff, up = this.level.index || 0, k = kind === 'boss' ? BOSSES[this.level.boss] : KINDS[kind];
     const ch = this.level.chapter || 0, ramp = this.level.type === 'endless' ? 1 + this.clock / 200 : 1, hpMul = ramp * D.hp * HP_MUL[ch] * (k.boss ? 1 : 1 + up * .035), dmgMul = ramp * D.dmg * DMG_MUL[ch] * (ch === 0 && this.level.index < 6 ? .55 + this.level.index * .075 : 1) * (k.boss ? 1 : 1 + up * .025);
-    const e = new Actor(this.scene, k.style, x, z, k.look);
+    const e = new Actor(this.scene, k.style, x, z, k.look, k.body);
     e.kind = kind; e.k = { ...k, hp: Math.round(k.hp * hpMul), dmg: Math.round((k.dmg || 0) * dmgMul), rest: k.rest * D.rest };
+    e.plates = k.plates || 1; e.fade = 3 + Math.random() * 3; if (k.body === 'dog') e.radius = .5;
     e.hp = e.k.hp; e.rest = .9 + delay * 2 + Math.random(); e.armed = !!k.weapon; if (k.weapon) e.rig.arm(k.weapon); e.set('drop', .5 + delay);
     e.slot = (this.made++ * 2.4) % 6.283; e.pos.y = 6 + delay * 5; e.shield = !!(k.shield || k.moves?.includes('shield')); e.special = 3; e.target = this.friend && this.made % 3 === 0 ? 'friend' : 'hero';
     if (e.shield) this.giveShield(e);
@@ -117,12 +122,14 @@ export class Game {
     const g = e.shieldMesh = mesh(e.rig.body, new T.BoxGeometry(.74, .95, .09), 0x8d9ab5); g.position.set(0, 1.05, .52);
     const boss = mesh(g, new T.SphereGeometry(.13, 12, 10), 0xf4b62a); boss.position.z = .07;
   }
-  dropShield(e) { if (!e.shieldMesh) return; e.rig.body.remove(e.shieldMesh); e.shieldMesh = null; e.shield = false; this.fx.sparks(V(e.pos.x, 1.2, e.pos.z), 0x8d9ab5, 20, 8); }
+  dropShield(e) { if (!e.shieldMesh) return;
+    if (e.plates > 1) { e.plates--; e.shieldMesh.scale.set(.85, .8, 1); this.fx.sparks(V(e.pos.x, 1.2, e.pos.z), 0x8d9ab5, 12, 6); this.hooks.toast('CRACKED. HIT IT AGAIN'); return; }
+    e.rig.body.remove(e.shieldMesh); e.shieldMesh = null; e.shield = false; this.fx.sparks(V(e.pos.x, 1.2, e.pos.z), 0x8d9ab5, 20, 8); }
   feed(first) {
     const L = this.level, alive = this.enemies.filter(e => e.alive).length;
     const room = (L.cap || 4) - alive;
     if (L.type === 'endless' && this.queue.length < 4) {
-      const pool = ['grunt', 'shadow', 'shield', 'thrower', 'bomber', 'archer', 'brute'], tier = Math.min(pool.length, 1 + Math.floor(this.clock / 22));
+      const pool = ['grunt', 'shadow', 'shield', 'thrower', 'dog', 'bomber', 'archer', 'ninja', 'brute', 'gunner', 'drone', 'guard'], tier = Math.min(pool.length, 1 + Math.floor(this.clock / 22));
       for (let i = 0; i < 4; i++) this.queue.push(pool[Math.floor(Math.random() * tier)]);
     }
     if (room < (first ? 1 : 2) && alive > 1) return;
@@ -201,10 +208,11 @@ export class Game {
     if (!e || !e.alive || !HURTABLE(e)) return;
     const p = V(e.pos.x, 1.2, e.pos.z);
     if (e.shield) { this.dropShield(e); e.set('stun', e.k.boss ? .9 : 1.3); this.hooks.toast('SHIELD OFF!'); sfx.snatch(); return; }
-    if (e.armed && !h.rig.heldKind && e.rig.heldKind !== 'bow') {
+    if (e.armed && !e.k.body && !h.rig.heldKind && e.rig.heldKind !== 'bow') {
       e.armed = !!e.k.boss; h.rig.arm(e.rig.heldKind); h.durability = e.kind === 'brute' || e.k.boss ? 6 : 8; if (!e.k.boss) e.rig.arm(null);
       this.damage(e, 4, h.face, 0); if (e.alive && e.state !== 'down') e.set('stun', 1); sfx.snatch(); this.fx.sparks(p, 0xff5566, 14); this.hooks.toast('SNATCHED!'); return;
     }
+    if (e.k.fly) { this.damage(e, 12, h.face, 0); if (e.alive) { e.set('stun', 2.4); this.hooks.toast('PULLED DOWN'); } return; }
     if (e.k.heavy) { this.damage(e, 9, h.face, 0); if (e.alive) e.set('stun', e.k.boss ? .45 : .8); if (!e.k.boss) this.hooks.toast('TOO HEAVY TO PULL'); return; }
     this.damage(e, 5, h.face, 0); if (!e.alive) return;
     e.set('pulled', .26); e.from = e.pos.clone(); h.grab = e; this.fx.sparks(p, 0xff5566, 8);
@@ -227,7 +235,7 @@ export class Game {
     if (A.ground) { this.fx.ring(V(h.pos.x, .05, h.pos.z), name === 'rage' ? 0xff2740 : 0xffffff, .3, A.range, .4); this.shake = .35; this.stop = .08; sfx.boom(); }
     const base = A.dmg * (A.armed ? (POWER[h.rig.heldKind] || 1) * (h.rig.heldKind === this.load.weapon ? 1 + this.load.wlevel * .1 : 1) : 1) * this.load.power;
     for (const e of [...this.enemies]) {
-      if (!HURTABLE(e) || (e.state === 'down' && !A.ground)) continue;
+      if (!HURTABLE(e) || (e.state === 'down' && !A.ground) || (e.k.fly && e.pos.y > 1.1)) continue;
       const d = h.dist(e.pos) - (e.radius - .42); if (d > A.range || Math.cos(h.dirTo(e.pos) - h.face) < A.arc) continue;
       if (e.shield && !A.ground && name !== 'counter' && name !== 'slide' && Math.cos(e.dirTo(h.pos) - e.face) > .25) {
         if (name === 'kick' || name === 'heavy' || h.rig.heldKind === 'hammer') { this.dropShield(e); e.set('stun', .7); this.hooks.toast('SHIELD BROKEN'); }
@@ -240,6 +248,7 @@ export class Game {
       if (name === 'kick' && this.load.moves.includes('juggle') && e.alive && !e.k.heavy) { e.set('juggle', 1); e.vel.multiplyScalar(.12); }
     }
     for (const s of this.shots) if (!s.friendly && s.kind !== 'arrow' && Math.hypot(s.pos.x - h.pos.x, s.pos.z - h.pos.z) < A.range) this.sendBack(s);
+    for (const c of this.crates) if (c.alive && h.dist(c.pos) < A.range + .3 && Math.cos(h.dirTo(c.pos) - h.face) > .2) this.smash(c);
     for (const b of this.barrels) if (b.alive && h.dist(b.pos) < A.range + .2 && Math.cos(h.dirTo(b.pos) - h.face) > .3) { this.explode(b, true); landed = true; }
     if (landed && A.armed && --h.durability <= 0) { h.rig.arm(null); this.fx.sparks(V(h.pos.x, 1.3, h.pos.z), 0xc08442, 16); this.hooks.toast('WEAPON BROKE'); }
     if (landed && name !== 'rage') h.rage = Math.min(100, h.rage + (A.down ? 9 : 5));
@@ -250,6 +259,7 @@ export class Game {
     const p = V(e.pos.x - Math.sin(dir) * .2, 1.25, e.pos.z - Math.cos(dir) * .2), big = dmg >= 16;
     this.fx.sparks(p, big ? 0xffc23a : 0xffffff, big ? 16 : 8, big ? 8 : 5); this.fx.ring(p, 0xffffff, .1, big ? 1.1 : .6, .18, false);
     this.hooks.number(p, dmg, big);
+    if (dmg > 4 && Math.random() < .5) sfx.grunt(e.rig.style.size > 1.1 ? .7 : e.k.body === 'dog' ? 1.7 : 1);
     if (dmg > 4) { big ? sfx.heavy() : sfx.hit(); this.stop = big ? .08 : .04; this.shake = Math.max(this.shake, big ? .22 : .08); }
     e.beat = e.time - (e.hitAt ?? -9) < 1 ? (e.beat || 0) + 1 : 1; e.hitAt = e.time;
     if (big) this.punch = Math.max(this.punch, .07);
@@ -273,7 +283,7 @@ export class Game {
     e.face = dir + Math.PI;
   }
   kill(e, dir) {
-    e.alive = false; this.kos++; e.set('dead', 1.6); e.face = dir + Math.PI;
+    e.alive = false; this.kos++; e.set('dead', 1.6); e.face = dir + Math.PI; this.dropLaser(e); e.plates = 1; if (e.k.fly) { this.fx.sparks(V(e.pos.x, e.pos.y, e.pos.z), 0x57f0ff, 24, 8); e.gone = true; }
     if (e.armed) e.rig.arm(null); this.dropShield(e); e.vel.set(Math.sin(dir), 0, Math.cos(dir)).multiplyScalar(e.k.heavy ? 3 : 7);
     this.counted(e);
   }
@@ -287,6 +297,11 @@ export class Game {
   dropHealth(at) {
     const m = mesh(this.scene, new T.SphereGeometry(.2, 14, 10), 0x3ee07a, 0x1a7a3c); m.position.set(clamp(at.x, -6.4, 6.4), .5, clamp(at.z, -4, 4));
     this.orbs.push({ m, t: 0 });
+  }
+  smash(c) {
+    c.alive = false; this.scene.remove(c.g); sfx.crack(); this.shake = Math.max(this.shake, .2);
+    const p = V(c.pos.x, .6, c.pos.z); this.fx.sparks(p, c.colour, 26, 8); this.fx.sparks(p, 0xffffff, 8, 5); this.fx.ring(V(p.x, .05, p.z), c.colour, .3, 1.3, .3);
+    if (c.n % 2) this.dropItem(c.pos); else this.dropHealth(c.pos);
   }
   explode(b, mine) {
     if (!b.alive) return; b.alive = false; this.scene.remove(b.g);
@@ -347,6 +362,9 @@ export class Game {
     }
     if (L.type === 'ringout' && this.ringouts >= L.ringout) { this.slow = .8; return this.win(); }
     this.wait -= dt;
+    if (!this.captain && (L.type === 'fight') && this.total >= 18 && this.queue.length && this.queue.length <= this.total * .5 && alive < (L.cap || 4)) {
+      this.captain = true; this.total++; const e = this.spawn(L.index >= 9 ? 'guard' : L.index % 2 ? 'shadow' : 'brute', 0, -3, .2);
+      e.k = { ...e.k, hp: Math.round(e.k.hp * 2.6), name: 'CAPTAIN' }; e.hp = e.k.hp; e.rig.root.scale.setScalar(e.rig.style.size * 1.25); e.rig.style = { ...e.rig.style, size: e.rig.style.size * 1.25 }; e.radius *= 1.25; this.hooks.toast('A CAPTAIN JOINS'); sfx.boom(); }
     if (this.wait <= 0 && (this.queue.length || L.type === 'endless') && alive < (L.cap || 4) - 1) { this.feed(); this.wait = 1.6; }
     if (this.hasBoss && !this.bossOut && L.type !== 'survive' && !this.queue.length && alive <= 1 && this.wait <= .6) this.callBoss();
     if (L.type === 'endless' && Math.floor(this.clock / 45) > (this.bossCount || 0)) { this.bossCount = Math.floor(this.clock / 45); L.boss = (this.bossCount - 1) % BOSSES.length; this.bossActor = this.spawn('boss', 0, -2.6, .2); this.hooks.toast(this.bossActor.k.name); }
@@ -402,7 +420,8 @@ export class Game {
       default: {
         const extra = this.extraState(h, dt); if (extra) { [target, rate] = extra; break; }
         const want = live && mag > .12 ? V(input.x / mag, 0, input.y / mag).multiplyScalar(5 * Math.max(.4, mag)) : V();
-        this.mv.lerp(want, 1 - Math.exp(-dt * (want.lengthSq() ? 14 : 20)));
+        const ice = this.world.ice; this.mv.lerp(want, 1 - Math.exp(-dt * (ice ? 3.2 : want.lengthSq() ? 14 : 20)));
+        if (this.world.wet && this.mv.lengthSq() > 9 && Math.random() < dt * 9) this.fx.sparks(V(h.pos.x, .08, h.pos.z), 0xaecbff, 4, 2.5);
         const sp = this.mv.length();
         if (sp > .6) { h.face = turn(h.face, Math.atan2(this.mv.x, this.mv.z), 1 - Math.exp(-dt * 16)); h.pos.addScaledVector(this.mv, dt); h.phase += sp * dt * 2.35; target = run(h.phase, !!h.rig.heldKind); rate = 20; }
         else { target = idle(h.time, !!h.rig.heldKind); rate = 12; }
@@ -439,16 +458,19 @@ export class Game {
         if (move) { e.pos.x += Math.sin(dir) * sp * move * dt; e.pos.z += Math.cos(dir) * sp * move * dt; e.phase += sp * Math.abs(move) * dt * 2.6; target = run(move > 0 ? e.phase : -e.phase, e.armed); }
         else target = idle(e.time, e.armed);
         if (!live) break;
+        if (e.k.vanish && (e.fade -= dt) <= 0 && d < 9) { e.fade = 6; e.set('blink', .9); this.fx.sparks(V(e.pos.x, 1.1, e.pos.z), 0x3ee0c0, 14); break; }
         if (e.k.boss && e.special <= 0 && d < 11) this.bossMove(e, d);
         else if (ready && d <= e.k.reach) {
-          e.move = e.k.bomb ? 'bomb' : e.k.ranged || 'hit'; e.set('windup', e.k.windup);
+          e.move = e.k.bomb ? 'bomb' : e.k.lunge ? 'dash' : e.k.ranged || 'hit'; e.set('windup', e.k.windup);
           if (e.move === 'hit') this.warn(e, e.k.reach, e.k.windup);
           else if (e.move === 'bomb') this.warn(e, 2.4, e.k.windup, 0xff5522);
+          else if (e.move === 'laser') this.aimLaser(e);
           else this.warn(e, 1, e.k.windup, 0x66ffee);
         }
         break; }
       case 'windup': target = sample(CLIPS.windup, e.u); if (e.u < .7) e.face = turn(e.face, e.dirTo(prey.pos), 1 - Math.exp(-dt * 8));
         if (e.move === 'bomb') { e.rig.root.scale.setScalar(e.rig.style.size * (1 + Math.abs(Math.sin(e.t * 18)) * .12)); }
+        if (e.move === 'laser') this.trackLaser(e, prey);
         if (e.u >= 1) this.release(e, prey); break;
       case 'strike': target = sample(CLIPS.strike, e.u); rate = 45;
         if (!e.done && e.u >= .3) { e.done = true;
@@ -478,6 +500,7 @@ export class Game {
         for (const o of [...this.enemies]) if (HURTABLE(o) && !e.hitList.has(o) && e.dist(o.pos) < o.radius + .6) {
           e.hitList.add(o); if (o.shield) this.dropShield(o); this.damage(o, 22, Math.atan2(e.vel.x, e.vel.z), 7, true); this.damage(e, 8, Math.atan2(-e.vel.x, -e.vel.z), 0); if (!e.alive || e.state !== 'thrown') break; }
         for (const b of this.barrels) if (b.alive && e.dist(b.pos) < .9) this.explode(b, true);
+        for (const c of this.crates) if (c.alive && e.dist(c.pos) < .9) { this.smash(c); this.damage(e, 12, e.face, 0); }
         if (e.alive && e.k.bomb && (e.hitList.size > 1 || e.u >= .9)) { this.kill(e, e.face); e.gone = true; this.blast(e.pos, 2.8, 40, true); return; }
         if (e.state === 'thrown' && e.u >= 1) { e.pos.y = 0; this.damage(e, 14, e.face + Math.PI, 2, true); } break; }
       case 'down': target = e.t < e.dur - .35 ? sample(CLIPS.fall, e.t / .4) : sample(CLIPS.fall, (e.dur - e.t) / .35); if (e.t > e.dur) { e.set('free'); e.rest = .25; } break;
@@ -486,10 +509,13 @@ export class Game {
         target = sample(CLIPS.fall, .3); if (e.pos.y < -14) e.gone = true; break;
     }
     if (e.state !== 'falling') {
-      if (!['thrown', 'pulled', 'drop', 'held', 'juggle'].includes(e.state) && e.pos.y > 0) e.pos.y = Math.max(0, e.pos.y - dt * 6);
-      e.pos.x += e.vel.x * dt; e.pos.z += e.vel.z * dt; if (e.state !== 'thrown') e.vel.multiplyScalar(Math.exp(-dt * 6));
+      if (!['thrown', 'pulled', 'drop', 'held', 'juggle'].includes(e.state) && e.pos.y > 0 && !(e.k.fly && e.alive)) e.pos.y = Math.max(0, e.pos.y - dt * 6);
+      e.pos.x += e.vel.x * dt; e.pos.z += e.vel.z * dt; if (e.state !== 'thrown') e.vel.multiplyScalar(Math.exp(-dt * (this.world.ice ? 2.6 : 6)));
       this.edge(e);
     }
+    if (e.laser && e.state !== 'windup' && e.laser.scale.x < 2) this.dropLaser(e);
+    if (e.k.fly && e.alive && !['drop', 'thrown', 'pulled', 'held', 'falling'].includes(e.state)) {
+      const want = ['stun', 'down', 'hurt'].includes(e.state) ? 0 : 1.7 + Math.sin(e.time * 3) * .15; e.pos.y += (want - e.pos.y) * Math.min(1, dt * 5); }
     e.animate(dt, target, rate);
     e.rig.body.rotation.x = e.state === 'falling' ? -e.t * 4 : e.rig.body.rotation.x;
   }
@@ -501,6 +527,10 @@ export class Game {
       case 'bomb': { const p = e.pos.clone(); this.kill(e, e.face); e.gone = true; this.blast(p, 2.6, 40, false); if (this.friend && this.friend.pos.distanceTo(p) < 2.6) this.hurtFriend(20); return; }
       case 'bottle': this.shoot('bottle', e, prey.pos, e.k.dmg); return rest();
       case 'arrow': this.shoot('arrow', e, prey.pos, e.k.dmg); return rest();
+      case 'bolt': this.shoot('arrow', e, prey.pos, e.k.dmg); return rest();
+      case 'laser': { const L = e.laser; if (L) { const dx = Math.sin(e.face), dz = Math.cos(e.face), rx = h.pos.x - e.pos.x, rz = h.pos.z - e.pos.z, along = rx * dx + rz * dz;
+          L.material.color.set(0xffffff); L.material.opacity = 1; L.scale.x = 5; this.later(.12, () => this.dropLaser(e)); sfx.zap();
+          if (along > 0 && Math.abs(rx * dz - rz * dx) < .55) this.hurtHero(e.k.dmg, e.face, e); } return rest(); }
       case 'lob': for (let i = -1; i <= 1; i++) this.shoot('bomb', e, V(h.pos.x + i * 2.2, 0, h.pos.z + Math.abs(i) * .8), e.k.dmg); return rest();
       case 'bottles': for (let i = -1; i <= 1; i++) this.shoot('bottle', e, V(h.pos.x + i * 1.6, 0, h.pos.z), e.k.dmg * .7); return rest();
       case 'arrows': for (let i = -1; i <= 1; i++) this.shoot('arrow', e, V(h.pos.x + i * 1.8, 0, h.pos.z), e.k.dmg * .7); return rest();
@@ -509,7 +539,7 @@ export class Game {
       case 'charge': return e.set('charge', .8);
       case 'spin': e.beatN = -1; return e.set('spin', 2);
       case 'blink': return e.set('blink', .7);
-      case 'dash': e.vel.set(Math.sin(e.face), 0, Math.cos(e.face)).multiplyScalar(16); e.set('strike', .42); return;
+      case 'dash': e.vel.set(Math.sin(e.face), 0, Math.cos(e.face)).multiplyScalar(e.k.lunge ? 13 : 16); e.set('strike', .42); return;
       case 'call': this.total += 3; for (let i = 0; i < 3; i++) this.spawn(i === 2 ? 'shadow' : 'grunt', -3 + i * 3, -3.4, i * .15); this.hooks.toast('HE CALLS HELP'); return rest();
       case 'shield': if (!e.shield) { e.shield = true; this.giveShield(e); } return rest();
       default: e.set('strike', .42); sfx.swish(); if (!e.k.heavy) e.vel.set(Math.sin(e.face), 0, Math.cos(e.face)).multiplyScalar(3);
@@ -523,6 +553,17 @@ export class Game {
     const dur = e.move === 'call' ? 1 : e.move === 'dash' ? .5 : .9; e.set('windup', dur);
     this.warn(e, e.move === 'slam' ? 3.2 : e.move === 'spin' ? 2.3 : 1.6, dur, 0xff8a20);
   }
+  // ---- the gunner's red line
+  aimLaser(e) {
+    this.dropLaser(e); sfx.warn();
+    const m = e.laser = new T.Mesh(new T.BoxGeometry(.06, .02, 14), new T.MeshBasicMaterial({ color: 0xff2030, transparent: true, opacity: .6, depthWrite: false }));
+    this.scene.add(m); this.lasers.push(m);
+  }
+  trackLaser(e, prey) {
+    const L = e.laser; if (!L) return; if (e.u < .65) e.face = e.dirTo(prey.pos);
+    L.position.set(e.pos.x + Math.sin(e.face) * 7, .9, e.pos.z + Math.cos(e.face) * 7); L.rotation.y = e.face; L.material.opacity = e.u < .65 ? .45 : .5 + Math.sin(e.t * 40) * .5;
+  }
+  dropLaser(e) { if (!e.laser) return; this.scene.remove(e.laser); e.laser = null; }
   // ---- things that fly
   shoot(kind, owner, at, dmg) {
     const m = kind === 'arrow' ? mesh(this.scene, new T.BoxGeometry(.06, .06, .7), 0xf4f6fb) : kind === 'bomb' ? mesh(this.scene, new T.SphereGeometry(.22, 12, 10), 0x15151b) : mesh(this.scene, new T.CylinderGeometry(.09, .11, .42, 10), 0x3ee0a0, 0x0d4a30);

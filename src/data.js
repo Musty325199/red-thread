@@ -8,6 +8,11 @@ export const KINDS = {
   bomber:  { hp: 35,  speed: 3.7, reach: 1.3,  dmg: 24, windup: .95, rest: 1,   style: 'bomber', bomb: true },
   archer:  { hp: 40,  speed: 2.4, reach: 11,   dmg: 13, windup: .95, rest: 2.3, weapon: 'bow', style: 'archer', ranged: 'arrow', keep: 6.5 },
   friend:  { hp: 160, speed: 0, style: 'friend' },
+  ninja:   { hp: 55,  speed: 4.3, reach: 1.35, dmg: 14, windup: .42, rest: .9,  weapon: 'blade', style: 'ninja', vanish: true },
+  guard:   { hp: 150, speed: 1.8, reach: 1.5,  dmg: 17, windup: .7,  rest: 1.1, weapon: 'bat', style: 'guard', shield: true, plates: 2, heavy: true },
+  dog:     { hp: 38,  speed: 5.0, reach: 2.2,  dmg: 11, windup: .5,  rest: 1.2, style: 'dog', body: 'dog', lunge: true },
+  gunner:  { hp: 45,  speed: 2.3, reach: 11,   dmg: 18, windup: 1.3, rest: 2.6, style: 'gunner', ranged: 'laser', keep: 6 },
+  drone:   { hp: 34,  speed: 2.8, reach: 9,    dmg: 9,  windup: .9,  rest: 2.2, style: 'drone', body: 'drone', ranged: 'bolt', keep: 3.5, fly: true },
 };
 // One big one per level. moves: slam (ground wave), charge, lob (bombs), bottles, arrows, call (helpers), dash, spin, blink, shield
 const boss = (name, hp, body, joint, eye, size, t, weapon, moves, extra = {}) => ({ boss: true, heavy: true, name, hp, speed: 2.5, reach: 2.1, dmg: 22, windup: .8, rest: .9, weapon, moves, style: 'brute', look: { body, joint, eye, size, t, pads: true, ...extra }, ...(extra.speed ? { speed: extra.speed } : {}) });
@@ -49,6 +54,10 @@ export const LEVELS = [
   L('The Vault Roof', 'Get past the collector', { place: 'harbour', foes: { brute: 3, shield: 4, bomber: 4, archer: 3 }, beam: true, vents: true, goals: [['ringout', 4], ['hp', 30]] }),
   L('The Drainer', 'Bring the colour back', { place: 'sky', foes: { shadow: 6, brute: 2, thrower: 3, grunt: 5 }, cap: 5, barrels: 4, goals: [['hp', 30], ['combo', 15]] }),
 ].map((l, index) => ({ ...l, index, boss: index, chapter: 0, n: index }));
+// who else turns up, level by level
+const MORE = { 5: { dog: 3 }, 7: { ninja: 3 }, 8: { dog: 3 }, 9: { guard: 2, dog: 2 }, 11: { gunner: 3 }, 12: { drone: 3, ninja: 2 }, 13: { ninja: 4 }, 14: { guard: 3, gunner: 3 }, 15: { drone: 3, ninja: 3, gunner: 2 } };
+for (const [i, add] of Object.entries(MORE)) LEVELS[i].foes = { ...LEVELS[i].foes, ...add };
+LEVELS.forEach((l, i) => { l.crates = l.type === 'run' ? 0 : 2 + (i % 3 === 2 ? 1 : 0); });
 // chapters two and three replay the city harder: more enemies, new hazards, tougher bosses
 export const CHAPTERS = [{ name: 'Grey City', need: 0 }, { name: 'Black Rain', need: 30 }, { name: 'No Colour', need: 70 }, { name: 'Iron Night', need: 115 }, { name: 'Deep Ink', need: 165 }, { name: 'Last Thread', need: 215 }];
 export const HP_MUL = [1, 1.3, 1.6, 1.85, 2.1, 2.35], DMG_MUL = [1, 1.15, 1.28, 1.38, 1.46, 1.54];
@@ -149,7 +158,7 @@ export const STORY = {
   15: ['There he is. The Drainer.', 'Take it all back.'],
 };
 const fresh = () => ({ coins: 0, stars: [], weapons: ['fists'], weapon: null, up: { health: 0, power: 0, scarf: 0 }, moves: [], outfits: ['classic'], outfit: 'classic',
-  difficulty: 'normal', best: 0, wlevel: {}, total: {}, got: [], mission: {}, streak: 0, lastDay: '', chest: { wins: 0 }, tut: false, rush: -1, xp: 0, daily: '', seen: [], sound: true, music: true, buzz: true, lefty: false });
+  difficulty: 'normal', best: 0, wlevel: {}, total: {}, got: [], mission: {}, streak: 0, lastDay: '', chest: { wins: 0 }, layout: {}, psize: 1, tut: false, rush: -1, xp: 0, daily: '', seen: [], sound: true, music: true, buzz: true, lefty: false });
 export const save = fresh();
 try {
   Object.assign(save, JSON.parse(localStorage.getItem('rt.save') || '{}'));

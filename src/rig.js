@@ -68,6 +68,11 @@ export const STYLES = {
   bomber:  { body: 0x2b2b33, joint: 0xf4b62a, eye: 0xffd21f, t: 1.2, size: .95 },
   archer:  { body: 0x7a8f3a, joint: 0x2a3312, eye: 0xffffff, t: .9, size: 1 },
   friend:  { body: 0x57a0ff, joint: 0x17386b, eye: 0xffffff, t: 1, size: .95 },
+  ninja:   { body: 0x1a1c28, joint: 0x3ee0c0, eye: 0x3ee0c0, t: .84, size: .98 },
+  guard:   { body: 0x3a4f7a, joint: 0x141c30, eye: 0xffd21f, t: 1.45, size: 1.12 },
+  gunner:  { body: 0x8a2f5a, joint: 0x2e0e1e, eye: 0xffffff, t: 1, size: 1 },
+  dog:     { body: 0x4a3a30, joint: 0x231a14, eye: 0xffd21f, t: 1, size: 1 },
+  drone:   { body: 0x5a6272, joint: 0x22262e, eye: 0x57f0ff, t: 1, size: 1 },
 };
 
 const solve = (() => {
@@ -130,6 +135,9 @@ export class Rig {
       this.belt = ring(B, .1, .035, 0xe52d3f); this.wrap = ring(B, .105, .05, 0xe52d3f); }
     if (name === 'thrower') { const h = mesh(head, new T.ConeGeometry(.2, .22, 16), 0x12564f); h.position.y = .25; }
     if (name === 'archer') { const h = mesh(head, new T.ConeGeometry(.3, .24, 16), 0x3f4d1c); h.position.y = .2; h.rotation.x = -.25; }
+    if (name === 'guard') { const h = mesh(head, new T.SphereGeometry(hr * 1.14, 20, 10, 0, Math.PI * 2, 0, 1.4), 0x1e2c4a); h.position.y = .02; box(head, .34, .09, .05, 0x8fd0ff, .4, false).position.set(0, .03, hr); }
+    if (name === 'ninja') { ring(head, +(hr * .99).toFixed(3), .036, 0x3ee0c0).position.y = .09; box(B, .05, .7, .05, 0xdfe8f5, 0, false).position.set(.12, 1.3, -.18); }
+    if (name === 'gunner') { const h = mesh(head, new T.CylinderGeometry(hr * .9, hr * 1.05, .14, 16), 0x2e0e1e); h.position.y = .2; box(head, .16, .06, .06, 0xff3040, 1, false).position.set(.08, .03, hr); }
     if (name === 'bomber') { const b = ball(B, .2, 0x15151b); b.position.set(0, 1.25, -.22); const f = ball(B, .045, 0xff8a20); f.position.set(.02, 1.49, -.24); }
     if (name === 'friend') ring(head, +(hr * .99).toFixed(3), .03, 0xffffff).position.y = .09;
     if (name === 'grunt') ring(head, +(hr * .99).toFixed(3), .034, 0x1b1d28).position.y = .09;

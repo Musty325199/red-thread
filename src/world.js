@@ -31,6 +31,14 @@ const PLACES = {
 };
 let place = PLACES.roof;
 const grey = (hex, k) => { const c = new T.Color(hex), l = c.r * .3 + c.g * .55 + c.b * .15; return c.lerp(new T.Color(l, l, l), 1 - k).getHex(); };
+export function makeCrate(scene, x, z, n) {
+  const g = new T.Group(); g.position.set(x, 0, z); const colour = [0xb9824a, 0x2a9d8f, 0x8fd0ff][n % 3];
+  if (n % 3 === 2) { const m = new T.Mesh(new T.BoxGeometry(.12, 1.2, 1.3), new T.MeshBasicMaterial({ color: colour, transparent: true, opacity: .45 })); m.position.y = .65; g.add(m);
+    for (const s of [-.68, .68]) mesh(g, new T.BoxGeometry(.14, 1.3, .08), 0x444a5a).position.set(0, .65, s); }
+  else { const m = mesh(g, new T.BoxGeometry(.8, .8, .8), colour); m.position.y = .4; m.rotation.y = .3 + n;
+    for (const y of [-.28, .28]) mesh(m, new T.BoxGeometry(.84, .08, .84), 0x4a2f18, 0, false).position.y = y; }
+  scene.add(g); return { g, pos: g.position, alive: true, colour, n };
+}
 export const walled = (side, along) => place.walls[side].some(([a, b]) => along >= a && along <= b);
 
 export function buildWorld(scene) {
@@ -66,8 +74,9 @@ export function buildWorld(scene) {
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3));
     const p = new T.Points(g, new T.PointsMaterial({ color, size, transparent: true, opacity: .75, depthWrite: false })); p.frustumCulled = false; roof.add(p); fall = { g, vy, vx, sway };
   }
-  function set(key, colour = 1) {
-    roof.visible = true; const P = PLACES[key], id = key + colour.toFixed(2);
+  function set(key, colour = 1, rain = false) {
+    api.ice = key === 'snow'; const wet = api.wet = rain || key === 'market' || key === 'subway';
+    roof.visible = true; const P = PLACES[key], id = key + colour.toFixed(2) + wet;
     place = { ...P, sky: P.sky.map(c => '#' + new T.Color(grey(c, colour)).getHexString()), fog: grey(P.fog, colour), floor: grey(P.floor, colour), line: grey(P.line, colour), wall: grey(P.wall, colour) };
     win.color.setHex(grey(0xffd28a, colour)); if (name === id) return; name = id; fall = null;
     scene.background = skyOf(id, place.sky); scene.fog = new T.Fog(place.fog, 26, 70); roof.clear(); moving = [];
@@ -155,7 +164,20 @@ export function buildWorld(scene) {
       D(3, 1.2, 1.4, 0x44466a, -2.8, .6, back - 1.4); for (let i = -1; i <= 1; i++) lamp(.08, 0x6fd8ff, -2.8 + i * .8, .8, back - .66);
       weather(90, 0xffd0a0, .08, -.25, 1.6, .4);
     }
-    if (key === 'market') weather(220, 0x9fc4ff, .07, 8, 1, 0);
+    if (key === 'market' || (rain && key !== 'snow')) weather(rain ? 420 : 220, 0x9fc4ff, .07, rain ? 12 : 8, 1, 0);
+    if (wet) for (let i = 0; i < 7; i++) { const m = new T.Mesh(new T.CircleGeometry(.5 + rnd() * .8, 24), new T.MeshBasicMaterial({ color: tint(0x8fb4e8), transparent: true, opacity: .22, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2; m.position.set(-6 + rnd() * 12, .016 + i * .0007, -3.6 + rnd() * 7); m.scale.y = .6; roof.add(m); }
+    if (api.ice) for (let i = 0; i < 9; i++) { const m = new T.Mesh(new T.PlaneGeometry(.8 + rnd() * 2, .07), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .7, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2; m.rotation.z = .5; m.position.set(-6 + rnd() * 12, .018, -3.6 + rnd() * 7); roof.add(m); }
+    // neon: a bright frame with shapes inside, so no words to translate
+    const neon = (x, y, z, c, shape) => { const bar = (w, h, dx, dy, a = 0) => { const m = new T.Mesh(new T.BoxGeometry(w, h, .06), new T.MeshBasicMaterial({ color: tint(c) })); m.position.set(x + dx, y + dy, z); m.rotation.z = a; roof.add(m); };
+      D(1.6, 1.2, .1, 0x14142a, x, y, z - .1, false); for (const s of [-1, 1]) { bar(1.6, .07, 0, s * .6); bar(.07, 1.2, s * .8, 0); }
+      if (shape === 0) { bar(.9, .12, 0, .2, .6); bar(.9, .12, 0, -.2, -.6); } if (shape === 1) { bar(.1, .8, -.3, 0); bar(.1, .6, 0, 0); bar(.1, .8, .3, 0); } if (shape === 2) { bar(.7, .12, 0, 0, .785); bar(.7, .12, 0, 0, -.785); } };
+    if (key === 'market') { neon(-6.4, 3.7, -HALF_Z - 1.5, 0xff4fa0, 0); neon(6.3, 3.4, -HALF_Z - 1.5, 0x4ff0e0, 1); }
+    if (key === 'roof') { neon(-4.6, 2, -HALF_Z - .78, 0x4ff0e0, 2);
+      for (const y of [3.2, 3.6]) { const l = D(16, .025, .025, 0x11121e, 0, y, -HALF_Z - 1.1, false); l.rotation.z = (y - 3.4) * .12; }
+      for (const x of [-7.4, 7.4]) D(.14, 3.8, .14, 0x2a2238, x, 1.9, -HALF_Z - 1.1); }
+    if (key === 'sky') neon(-2.8, 1.9, -HALF_Z - 1.4, 0xb98aff, 0);
     if (key === 'roof') {
       block(2.2, 1.1, 1.2, 0x6a7096, -4.6, .55, -HALF_Z - 1.4); block(1.4, 2.2, 1.4, 0x545a82, 5, 1.1, -HALF_Z - 1.5);
       const tank = mesh(roof, new T.CylinderGeometry(.9, .9, 1.4, 18), 0x8a5a40); tank.position.set(5, 2.9, -HALF_Z - 1.5);
@@ -192,8 +214,9 @@ export function buildWorld(scene) {
         if (y < 0) y += 9; else if (y > 9) y -= 9; if (x < -11) x += 22; else if (x > 11) x -= 22; a.setXY(i, x, y); }
       a.needsUpdate = true; }
   }
+  const api = { set, update, sun, city, roof, ice: false, wet: false };
   set('roof');
-  return { set, update, sun, city, roof };
+  return api;
 }
 export function makeBarrel(scene, x, z) {
   const g = new T.Group(); g.position.set(x, 0, z); scene.add(g);

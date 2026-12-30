@@ -202,3 +202,14 @@ h1 em{font-size:1.75em;letter-spacing:0;text-indent:0}
 #pad button[hidden]{display:none}
 .grade b{color:#ffd45a}
 @media (orientation:landscape) and (max-height:520px){#rageBtn{right:200px;bottom:108px}#itemBtn{right:4px;bottom:208px}#allyBtn{right:64px;bottom:208px}}
+
+#code{width:100%;max-width:340px;height:120px;border-radius:14px;border:2px solid #ffffff33;background:#0b0e24;color:#fff;padding:10px;font:12px monospace;-webkit-user-select:text;user-select:text;margin:8px 0 14px;flex:none}
+#backup .go{margin-bottom:12px}
+#layout{background:none;pointer-events:none;justify-content:flex-start}
+.layTip{margin-top:30px;font-weight:900;font-size:15px;background:#0b0e24e6;border:2px solid #ffd45a;border-radius:14px;padding:10px 16px}
+.layBar{display:grid;grid-template-columns:repeat(4,auto);gap:8px;margin-top:12px;pointer-events:auto}
+.layBar .tab{padding:12px 10px}.layBar .gold{background:#d5142c}
+body.arranging #pad,body.arranging #stick{visibility:visible!important}
+body.arranging #pad button{display:flex!important;outline:2px dashed #ffd45a;outline-offset:3px}
+#result .go{margin-top:0}
+@media (max-height:700px){#result .go{padding:10px 16px;font-size:19px}}

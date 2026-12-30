@@ -36,18 +36,24 @@ function hiss(dur, vol, f0, f1, type = 'bandpass', at = 0, out = fxOut) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
   s.connect(f).connect(g).connect(out); s.start(t, Math.random() * .5); s.stop(t + dur);
 }
-// a small loop in A minor: calm on the home screen, drums when fighting
+// a small loop in A minor: calm on the home screen, drums when fighting. Every place and the bosses have their own tune
 const BASS = [110, 0, 110, 0, 131, 0, 110, 0, 87, 0, 87, 0, 98, 0, 98, 82];
 const PLUCK = [440, 0, 0, 523, 0, 0, 659, 0, 0, 587, 0, 523, 0, 0, 494, 0, 440, 0, 0, 0, 392, 0, 330, 0, 0, 0, 392, 0, 440, 0, 0, 0];
+// speed, key (times the A minor notes), melody voice, how far the melody is shifted along, drum pattern
+const TUNES = {
+  home: [104, 1, 'square', 0, 4], roof: [108, 1, 'square', 0, 4], market: [116, 1.122, 'square', 3, 4], site: [112, .891, 'sawtooth', 6, 4], train: [132, 1, 'square', 9, 2],
+  harbour: [98, .794, 'triangle', 3, 4], temple: [92, 1.189, 'triangle', 6, 4], subway: [124, .749, 'sawtooth', 16, 4], highway: [138, 1.122, 'square', 12, 2], factory: [118, .667, 'sawtooth', 19, 2],
+  snow: [88, 1.335, 'sine', 9, 8], sky: [120, 1.498, 'triangle', 0, 4], boss: [142, .707, 'sawtooth', 3, 2], run: [146, 1.122, 'square', 12, 2],
+};
 function schedule() {
   if (!ac || ac.state !== 'running' || !opts.music) return;
-  const len = 60 / 104 / 2; if (nextAt < ac.currentTime) nextAt = ac.currentTime + .05;
+  const [bpm, key, voice, shift, beat] = TUNES[opts.tune] || TUNES.home, len = 60 / bpm / 2; if (nextAt < ac.currentTime) nextAt = ac.currentTime + .05;
   while (nextAt < ac.currentTime + .25) {
-    const i = step % 16, t = nextAt, b = BASS[i], p = PLUCK[step % 32];
+    const i = step % 16, t = nextAt, b = BASS[i] * key, p = PLUCK[(step + shift) % 32] * key, soft = voice === 'sawtooth' ? .09 : voice === 'square' ? .16 : .3;
     if (b) tone(b, b, len * 1.6, .5, 'triangle', t, musicOut);
-    if (p) tone(p, p, len * 2.2, .16, 'square', t, musicOut);
+    if (p) tone(p, p, len * 2.2, soft, voice, t, musicOut);
     if (opts.fight) {
-      if (i % 4 === 0) tone(130, 45, .16, .9, 'sine', t, musicOut);
+      if (i % beat === 0) tone(130, 45, .16, .9, 'sine', t, musicOut);
       if (i % 8 === 4) hiss(.12, .5, 2400, 900, 'bandpass', t, musicOut);
       if (i % 2 === 1) hiss(.035, .22, 7000, 6000, 'highpass', t, musicOut);
     }
@@ -57,11 +63,15 @@ function schedule() {
 const chord = (list, gap, vol) => { if (!ac) return; list.forEach((f, i) => tone(f, f * .98, .25, vol, 'triangle', ac.currentTime + i * gap + .001)); };
 export const sfx = {
   swish: () => hiss(.14, .3, 900, 3200),
+  // a short "huh" from whoever was hit; bigger bodies sound lower
+  grunt: k => { const f = (150 + Math.random() * 60) * k; tone(f, f * .62, .13, .32, 'sawtooth'); hiss(.1, .22, 900 * k, 500 * k); },
+  crack: () => { hiss(.12, .9, 3200, 900); hiss(.3, .5, 900, 200, 'lowpass'); },
+  zap:   () => { tone(1800, 200, .18, .35, 'sawtooth'); hiss(.14, .5, 6000, 2000, 'highpass'); },
   hit:   () => { tone(190, 60, .14, .9); hiss(.08, .7, 2600, 500, 'lowpass'); },
   heavy: () => { tone(130, 36, .32, 1); hiss(.2, .9, 1800, 200, 'lowpass'); },
   whip:  () => { if (!ac) return; hiss(.16, .45, 500, 4200); hiss(.05, 1, 5200, 3000, 'highpass', ac.currentTime + .13); },
   snatch:() => chord([420, 900, 1300], .07, .3),
-  hurt:  () => tone(230, 90, .2, .55, 'sawtooth'),
+  hurt:  () => { tone(230, 90, .2, .55, 'sawtooth'); tone(320, 180, .16, .25, 'square'); },
   warn:  () => tone(880, 660, .12, .2, 'square'),
   boom:  () => { tone(90, 28, .7, 1); hiss(.7, 1, 1800, 90, 'lowpass'); },
   tap:   () => tone(620, 760, .06, .25, 'triangle'),

@@ -17,7 +17,7 @@ const scene = new T.Scene(), camera = new T.PerspectiveCamera(46, 1, .1, 120);
 const world = buildWorld(scene);
 const fx = new FX(scene);
 
-let screen = 'home', level = LEVELS[0], mode = null, chapter = 0, sel = 0, awards = false, runStats = null, toastTimer, resultTimer, shown = null;
+let screen = 'home', level = LEVELS[0], mode = null, chapter = 0, sel = 0, awards = false, runStats = null, lastRun = null, toastTimer, resultTimer, shown = null;
 const nums = [];
 const restart = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
 const hooks = {
@@ -49,6 +49,7 @@ const hooks = {
     save.xp += r.kos * 5 + got * 20;
     if (rankOf(save.xp) > rankBefore) { save.coins += 500; extra.push(`New rank: ${RANKS[rankOf(save.xp)]} +500`); }
     persist();
+    lastRun = r;
     resultTimer = setTimeout(() => {
       shown = won;
       $('rTitle').textContent = won ? (L.n === LEVELS.length - 1 ? 'THE COLOUR RETURNS' : L.n !== undefined && L.index === 15 ? 'CHAPTER CLEARED' : 'ROOF CLEARED') : L.type === 'endless' ? `${r.kos} KNOCKED OUT` : 'THE THREAD SNAPPED';
@@ -69,15 +70,16 @@ mode = game;
 const clearInput = setupInput($('zone'), $('stick'), $('knob'), [...document.querySelectorAll('[data-act]')]);
 
 // ---- screens
-const SCREENS = ['home', 'levels', 'shop', 'upgrades', 'styles', 'goals', 'settings', 'result', 'pause', 'story'];
+const SCREENS = ['backup', 'layout', 'home', 'levels', 'shop', 'upgrades', 'styles', 'goals', 'settings', 'result', 'pause', 'story'];
 function show(name) {
   screen = name;
   for (const s of SCREENS) $(s).hidden = s !== name;
   document.body.classList.toggle('playing', name === 'play');
+  document.body.classList.toggle('arranging', name === 'layout');
   const tabs = ['home', 'levels', 'shop', 'upgrades', 'styles'];
   $('nav').hidden = !tabs.includes(name); $('tip').hidden = true;
   for (const b of $('nav').children) b.classList.toggle('on', b.dataset.go === name);
-  setAudio({ sound: save.sound, music: save.music, fight: name === 'play' });
+  setAudio({ sound: save.sound, music: save.music, fight: name === 'play', ...(name === 'play' ? {} : { tune: 'home' }) });
   for (const el of document.querySelectorAll('.coins')) el.textContent = save.coins.toLocaleString('en');
   render[name]?.();
 }
@@ -124,10 +126,39 @@ const render = {
       + '<h3>ACHIEVEMENTS</h3>' + ACHIEVEMENTS.filter(a => !save.got.includes(a.id)).filter((a, i, l) => l.findIndex(b => b.key === a.key) === i).map(a => row(a.text, progress(a.key), a.n, a.reward, false)).join('')
       + `<p class="tiny">${save.got.length} of ${ACHIEVEMENTS.length} earned</p>`;
     if (awards) requestAnimationFrame(() => $('goalList').querySelectorAll('h3')[1]?.scrollIntoView()); },
+  backup() { $('code').value = code(); },
   settings() { for (const k of ['sound', 'music', 'buzz', 'lefty']) $('set-' + k).classList.toggle('on', !!save[k]); $('diffName').textContent = DIFF[save.difficulty].name.toUpperCase(); },
   pause() { $('pauseGoals').innerHTML = level.n !== undefined ? level.goals.map(([k, v]) => '☆ ' + GOAL_TEXT[k](v)).join('<br>') : level.goal; },
 };
 function spend(cost) { if (save.coins < cost) { sfx.no(); note(`You need ${cost - save.coins} more coins`); return false; } save.coins -= cost; sfx.buy(); return true; }
+// your own button places and size, kept with the save
+function placeButtons() {
+  for (const b of $('pad').children) { const [x, y] = save.layout?.[b.id] || [0, 0]; b.style.translate = `${x}px ${y}px`; b.style.scale = save.psize || 1; }
+}
+let drag = null;
+$('pad').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (screen !== 'layout' || !b) return; const [x, y] = save.layout?.[b.id] || [0, 0]; drag = { b, x, y, px: e.clientX, py: e.clientY }; b.setPointerCapture?.(e.pointerId); }, true);
+addEventListener('pointermove', e => { if (!drag) return; const r = drag.b.getBoundingClientRect(), flip = save.lefty ? -1 : 1;
+  let x = drag.x + (e.clientX - drag.px) * flip, y = drag.y + (e.clientY - drag.py); (save.layout ||= {})[drag.b.id] = [Math.round(Math.max(-innerWidth + 90, Math.min(40, x))), Math.round(Math.max(-innerHeight + 260, Math.min(40, y)))]; placeButtons(); });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { if (drag) { drag = null; persist(); } });
+const code = () => 'RT1.' + btoa(unescape(encodeURIComponent(JSON.stringify(save))));
+function loadCode(text) {
+  try { const data = JSON.parse(decodeURIComponent(escape(atob(text.trim().replace(/^RT1\./, '')))));
+    if (!Array.isArray(data.stars) || typeof data.coins !== 'number') throw 0;
+    Object.assign(save, data); persist(); placeButtons(); return true; } catch { return false; }
+}
+// a picture of the fight you just won, for your status
+function share() {
+  renderer.render(scene, camera);
+  const src = $('c'), out = document.createElement('canvas'); out.width = 1080; out.height = 1350; const g = out.getContext('2d');
+  const k = Math.max(out.width / src.width, out.height / src.height); g.drawImage(src, (out.width - src.width * k) / 2, (out.height - src.height * k) / 2, src.width * k, src.height * k);
+  g.fillStyle = 'rgba(11,12,32,.82)'; g.fillRect(0, 0, 1080, 330); g.fillRect(0, 1060, 1080, 290);
+  const say = (t, y, size, colour = '#fff') => { g.font = `italic 900 ${size}px system-ui,sans-serif`; g.textAlign = 'center'; g.fillStyle = colour; g.fillText(t, 540, y, 1020); };
+  say('RED THREAD', 130, 104, '#ff2a42'); say($('rTitle').textContent, 250, 60);
+  say(lastRun ? `${lastRun.kos} KO · ${lastRun.best} best combo${lastRun.style ? ` · style ${lastRun.style}` : ''}` : '', 1160, 52, '#ffd45a'); say(level.name, 1260, 44);
+  out.toBlob(async blob => { const file = new File([blob], 'red-thread.png', { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text: 'Red Thread' }); } catch {} return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
+}
 function note(t) { const el = $('note'); el.textContent = t; restart(el, 'show'); }
 document.addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b || b.dataset.act) return;
@@ -146,6 +177,12 @@ document.addEventListener('click', ev => {
   if (b.id === 'next') { sfx.tap(); return play(LEVELS[level.n + 1]); }
   if (b.id === 'again' || b.id === 'restart') { sfx.tap(); return play(level.type === 'endless' ? endlessLevel() : level.rush ? rushLevel() : level); }
   if (b.id === 'storyGo') { sfx.tap(); save.seen.push(level.n); persist(); return play(level); }
+  if (b.id === 'share') { sfx.tap(); return share(); }
+  if (b.id === 'arrange') { sfx.tap(); return show('layout'); }
+  if (d.size) { save.psize = Math.round(Math.max(.8, Math.min(1.3, (save.psize || 1) + d.size * .1)) * 10) / 10; sfx.tap(); placeButtons(); persist(); return; }
+  if (b.id === 'layReset') { save.layout = {}; save.psize = 1; sfx.tap(); placeButtons(); persist(); return; }
+  if (b.id === 'copyCode') { $('code').value = code(); $('code').select(); (navigator.clipboard?.writeText($('code').value) || Promise.reject()).then(() => note('Code copied'), () => note('Hold the code and copy it')); return; }
+  if (b.id === 'loadCode') { if (!loadCode($('code').value)) { sfx.no(); return note('That code is not complete'); } sfx.buy(); note('Progress is back'); return home(); }
   if (b.id === 'pauseBtn') { clearInput(); return show('pause'); }
   if (b.id === 'resume') { sfx.tap(); return show('play'); }
   if (d.weapon !== undefined) { const w = WEAPONS.find(x => (x.id || '') === d.weapon);
@@ -208,6 +245,7 @@ const WEAPON_NAME = { bat: 'NAIL BAT', blade: 'PLASMA BLADE', hammer: 'TITAN HAM
 const text = (id, t) => { const el = $(id); if (el.textContent !== t) el.textContent = t; };
 function drawHud(dt) {
   const h = game.hero, running = mode === run;
+  setAudio({ tune: running ? 'run' : game.enemies.some(e => e.k.boss && e.alive) ? 'boss' : level.place });
   $('hp').style.width = h.hp / h.hpMax * 100 + '%';
   text('wave', mode.objective());
   const c = running ? 0 : game.combo; text('hits', c > 1 ? `${c} HITS` : ''); text('grade', c >= 20 ? 'S' : c >= 12 ? 'A' : c >= 6 ? 'B' : c >= 3 ? 'C' : '');
@@ -270,7 +308,7 @@ function loop(now) {
       else if (renderer.shadowMap.enabled) { renderer.shadowMap.enabled = false; scene.traverse(o => o.material && (o.material.needsUpdate = true)); } } }
 }
 
-document.body.classList.toggle('lefty', save.lefty);
+document.body.classList.toggle('lefty', save.lefty); placeButtons();
 if (!navigator.vibrate) $('set-buzz').hidden = true;
 const bonus = dailyLogin(); record({});
 home(); if (bonus) setTimeout(() => note(`Day ${save.streak} reward: +${bonus} coins`), 1400);

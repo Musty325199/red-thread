@@ -92,7 +92,18 @@
 <div id="settings" class="screen sheet" hidden>
   <div class="bar"><button class="icon" data-go="home" aria-label="Back">‹</button><h2>SETTINGS</h2><span class="pill coins">0</span></div>
   <div class="panel"><div class="list"><button class="card" data-set="difficulty"><span><b>Difficulty</b><small>Tap to change. Hard pays more coins</small></span><em id="diffName"></em></button><button class="card switch" id="set-sound" data-set="sound"><span><b>Sound effects</b><small>Hits, scarf and crashes</small></span><em></em></button><button class="card switch" id="set-music" data-set="music"><span><b>Music</b><small>Plays at home and in fights</small></span><em></em></button><button class="card switch" id="set-buzz" data-set="buzz"><span><b>Vibration</b><small>Shakes on big moments</small></span><em></em></button><button class="card switch" id="set-lefty" data-set="lefty"><span><b>Left-handed</b><small>Buttons on the left</small></span><em></em></button>
+  <button class="card" id="arrange"><span><b>Move buttons</b><small>Drag them where your thumbs like</small></span><em>OPEN</em></button><button class="card" data-go="backup"><span><b>Save code</b><small>Keep your progress if you delete the icon</small></span><em>OPEN</em></button>
   <p style="font-size:12px;opacity:.7;padding:8px">No sound? Turn your phone volume up, then tap the screen once.</p></div></div>
+</div>
+<div id="backup" class="screen sheet" hidden>
+  <div class="bar"><button class="icon" data-go="settings" aria-label="Back">‹</button><h2>SAVE CODE</h2><span class="pill coins">0</span></div>
+  <div class="panel"><p class="tiny">Copy your code and keep it in your notes. Paste it here later to get everything back.</p>
+    <textarea id="code" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+    <button class="go" id="copyCode">COPY MY CODE</button><button class="go ghost" id="loadCode">LOAD THIS CODE</button></div>
+</div>
+<div id="layout" class="screen" hidden>
+  <p class="layTip">Drag any button. Then tap DONE.</p>
+  <div class="layBar"><button class="tab" data-size="-1">SMALLER</button><button class="tab" data-size="1">BIGGER</button><button class="tab" id="layReset">RESET</button><button class="tab gold" data-go="settings">DONE</button></div>
 </div>
 <div id="pause" class="screen dim" hidden>
   <h2>PAUSED</h2><p class="tiny" id="pauseGoals"></p>
@@ -104,6 +115,7 @@
   <h2 id="rTitle"></h2><div id="rStars"></div><div id="rStats"></div><div id="rChest"></div><p id="rHint"></p>
   <button class="go" id="next">NEXT LEVEL</button>
   <button class="go" id="again">REPLAY</button>
+  <button class="go ghost" id="share">SHARE PICTURE</button>
   <button class="go ghost" data-go="home">HOME</button>
 </div>
 <div id="story" class="screen dim" hidden><div id="storyText"></div><button class="go" id="storyGo">CONTINUE</button></div>
