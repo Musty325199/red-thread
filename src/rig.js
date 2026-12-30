@@ -41,6 +41,16 @@ export function weapon(kind) {
     cyl(-.25, .75, .042, .042, 0x6b3f1d);
     box(G, .6, .34, .34, 0x596072).position.y = .9;
     for (const s of [-1, 1]) box(G, .07, .4, .4, 0xe8b030).position.set(s * .32, .9, 0);
+  } else if (kind === 'spear') {
+    cyl(-.55, 1.05, .032, .032, 0x6b3f1d); cone(G, .08, .34, 0xdfe8f5).position.y = 1.22; cyl(.98, 1.08, .055, .055, 0xe52d3f);
+  } else if (kind === 'sticks') {
+    cyl(-.12, .56, .04, .034, 0x8a5a2a); for (const y of [-.02, .46]) cyl(y, y + .06, .048, .048, 0x22222a);
+  } else if (kind === 'chain') {
+    cyl(-.1, .1, .036, .036, 0x22222a);
+    for (let i = 0; i < 9; i++) { const l = mesh(G, new T.TorusGeometry(.055, .018, 6, 10), 0xaab2c4); l.position.y = .17 + i * .095; l.rotation.y = i % 2 ? Math.PI / 2 : 0; }
+    ball(G, .11, 0x596072).position.y = 1.08;
+  } else if (kind === 'knives') {
+    cyl(-.08, .06, .03, .03, 0x22222a); const b = cone(G, .05, .3, 0xdfe8f5); b.position.y = .21; b.scale.z = .35;
   } else if (kind === 'blade') {
     cyl(-.1, .08, .032, .032, 0x1a1a22);
     const b = cone(G, .07, .55, 0x57f0ff); b.material = toon(0x57f0ff, .8); b.position.y = .38; b.scale.z = .35;
@@ -131,8 +141,10 @@ export class Rig {
   }
   arm(kind) {
     if (this.held) this.arms[1].hand.remove(this.held);
-    this.held = null; this.heldKind = kind;
+    if (this.off) this.arms[0].hand.remove(this.off);
+    this.held = this.off = null; this.heldKind = kind;
     if (kind) { this.held = weapon(kind); this.arms[1].hand.add(this.held); }
+    if (kind === 'sticks') { this.off = weapon(kind); this.arms[0].hand.add(this.off); }
   }
   apply(p) {
     const t = this.style.t, hip = this.hip.fromArray(p.hip), chest = this.chest.set(p.lean[0], .52, p.lean[1]).add(hip);
@@ -163,6 +175,7 @@ export class Rig {
     }
     if (this.pads) for (const q of this.pads) q.g.position.set(chest.x + q.s * .44 * c, chest.y + .14, chest.z - q.s * .44 * s_);
     if (this.held) this.held.quaternion.setFromUnitVectors(Y, this._x.fromArray(p.wd).normalize());
+    if (this.off) this.off.quaternion.setFromUnitVectors(Y, this._x.set(.2, .9, .4).normalize());
     // whole-body turn for rolls and falls, pivoting about the hips / feet
     const B = this.body; B.rotation.set(0, p.spin, 0); B.position.set(0, 0, 0);
     if (p.roll) { B.rotation.x = p.roll; B.position.set(0, .55 - .55 * Math.cos(p.roll), -.55 * Math.sin(p.roll)); }

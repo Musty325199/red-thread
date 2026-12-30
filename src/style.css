@@ -194,3 +194,11 @@ h1 em{font-size:1.75em;letter-spacing:0;text-indent:0}
   #mapScroll{bottom:calc(env(safe-area-inset-bottom) + 50px)}
   #fight{bottom:calc(env(safe-area-inset-bottom) + 60px);left:auto;right:20px;width:280px}
 }
+
+#rageBtn{right:128px;bottom:192px;width:68px;height:68px;font-size:10px!important;text-align:center;line-height:1.1}
+#blockBtn{right:124px;bottom:106px;width:72px;height:72px}
+#itemBtn{right:4px;bottom:216px;width:54px;height:54px;background:#4c7a3ae0!important}
+#allyBtn{right:64px;bottom:216px;width:54px;height:54px;background:#2a6fd0e0!important}
+#pad button[hidden]{display:none}
+.grade b{color:#ffd45a}
+@media (orientation:landscape) and (max-height:520px){#rageBtn{right:200px;bottom:108px}#itemBtn{right:4px;bottom:208px}#allyBtn{right:64px;bottom:208px}}

@@ -1,6 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
 import { buildWorld } from './world.js';
 import { Run } from './run.js';
+import { SPECIAL } from './moves.js';
 import { cityMap, nodeXY } from './map.js';
 import { FX } from './fx.js';
 import { Game } from './game.js';
@@ -52,7 +53,7 @@ const hooks = {
       shown = won;
       $('rTitle').textContent = won ? (L.n === LEVELS.length - 1 ? 'THE COLOUR RETURNS' : L.n !== undefined && L.index === 15 ? 'CHAPTER CLEARED' : 'ROOF CLEARED') : L.type === 'endless' ? `${r.kos} KNOCKED OUT` : 'THE THREAD SNAPPED';
       $('rStars').innerHTML = won && campaign ? starRow(got) : ''; $('rChest').textContent = won ? `Victory chest ${Math.min(3, save.chest.wins)}/3` : '';
-      $('rStats').innerHTML = `<span><b>${r.kos}</b>KO</span><span><b>${r.best}</b>best combo</span><span><b>+${coins}</b>coins</span>`;
+      $('rStats').innerHTML = `${won && r.style ? `<span class="grade"><b>${r.style}</b>style</span>` : ''}<span><b>${r.kos}</b>KO</span><span><b>${r.best}</b>best combo</span><span><b>+${coins}</b>coins</span>`;
       $('rHint').innerHTML = [...(campaign ? L.goals.map(([k, v], i) => `${met[i] ? '★' : '☆'} ${GOAL_TEXT[k](v)}`) : []), ...extra.slice(0, 4), ...(won ? [] : ['Buy upgrades, then try again'])].join('<br>');
       const nxt = campaign && L.n < LEVELS.length - 1 && unlocked(L.n + 1);
       $('next').hidden = !(won && nxt);
@@ -163,7 +164,7 @@ $('map').addEventListener('click', ev => { const g = ev.target.closest('[data-no
 function scrollMap() { const box = $('mapScroll'), k = $('map').querySelector('svg').clientWidth / 360;
   box.scrollTop = 60 + nodeXY(LEVELS[sel].index)[1] * k - box.clientHeight * .55; }
 // first fight: one hint at a time until each thing has been done
-const TIPS = [['DRAG THE LEFT SIDE TO MOVE', () => Math.hypot(input.x, input.y) > .3], ['TAP HIT TO PUNCH', () => game.combo >= 2], ['TAP SCARF TO GRAB ONE', () => game.hero.state === 'whip'], ['TAP DODGE TO ROLL AWAY', () => game.hero.state === 'dodge']];
+const TIPS = [['DRAG THE LEFT SIDE TO MOVE', () => Math.hypot(input.x, input.y) > .3], ['TAP HIT TO PUNCH', () => game.combo >= 2], ['TAP SCARF TO GRAB ONE', () => game.hero.state === 'whip'], ['TAP DODGE TO ROLL AWAY', () => game.hero.state === 'dodge'], ['HOLD BLOCK. TAP IT LATE TO PARRY', () => game.hero.state === 'block'], ['HOLD HIT, LET GO: HEAVY BLOW', () => game.used.has('heavy')]];
 let tipAt = 0, tipWait = 0;
 function tips(dt) {
   const on = !save.tut && level.n === 0 && mode === game && tipAt < TIPS.length;
@@ -193,13 +194,17 @@ function frameCamera(dt) {
     wd = sheet && portrait ? 10.5 : portrait ? 7.8 : 6.6; we = .1;
   }
   const k = dt >= 1 ? 1 : 1 - Math.exp(-dt * 6);
+  if (inFight && mode === game && game.cine) { tx = look.x; tz = look.z; wd = dist; }
   look.x += (tx - look.x) * k; look.y += (ty - look.y) * k; look.z += (tz - look.z) * k; dist += (wd - dist) * k; elev += (we - elev) * k;
   const s = inFight ? mode.shake : 0;
-  camera.position.set(look.x + (Math.random() - .5) * s, look.y + Math.sin(elev) * dist + (Math.random() - .5) * s, look.z + Math.cos(elev) * dist);
+  const cine = inFight && mode === game ? game.cine : null;
+  if (cine) { const k = Math.min(1, dt * 7); look.x += (cine.at.x - look.x) * k; look.z += (cine.at.z - look.z) * k; look.y += (1.1 - look.y) * k; dist += (wd * (cine.zoom || .66) - dist) * k; }
+  const near = inFight && mode === game ? 1 - (game.punch || 0) : 1, reach = dist * near;
+  camera.position.set(look.x + (Math.random() - .5) * s, look.y + Math.sin(elev) * reach + (Math.random() - .5) * s, look.z + Math.cos(elev) * reach);
   camera.lookAt(look);
 }
 
-const WEAPON_NAME = { bat: 'NAIL BAT', blade: 'PLASMA BLADE', hammer: 'TITAN HAMMER' };
+const WEAPON_NAME = { bat: 'NAIL BAT', blade: 'PLASMA BLADE', hammer: 'TITAN HAMMER', spear: 'LONG SPEAR', sticks: 'TWIN STICKS', chain: 'IRON CHAIN', bow: 'NIGHT BOW', knives: 'KNIVES' };
 const text = (id, t) => { const el = $(id); if (el.textContent !== t) el.textContent = t; };
 function drawHud(dt) {
   const h = game.hero, running = mode === run;
@@ -219,7 +224,9 @@ function drawHud(dt) {
   $('dodgeBtn').classList.toggle('ready', hint === 'dodge');
   $('scarfBtn').style.setProperty('--cd', running || throwing || catchIt ? 0 : Math.max(0, h.cool / game.load.cool));
   $('dodgeBtn').style.setProperty('--cd', running ? 0 : Math.max(0, h.dcool / .55));
-  $('rageBtn').hidden = running || h.rage < 100; $('rageFill').style.width = (running ? 0 : h.rage) + '%';
+  $('rageBtn').hidden = running || h.rage < 100; text('rageText', SPECIAL[h.rig.heldKind || 'fists']);
+  $('blockBtn').hidden = running; $('itemBtn').hidden = running || !game.item; text('itemText', game.item === 'smoke' ? 'SMOKE' : 'BOMB');
+  $('allyBtn').hidden = running || game.allyUsed; $('rageFill').style.width = (running ? 0 : h.rage) + '%';
   drawArrows(running);
   for (let i = nums.length - 1; i >= 0; i--) { const n = nums[i]; n.age += dt; n.p.y += dt * 1.2;
     v.copy(n.p).project(camera); n.el.style.transform = `translate(${(v.x + 1) / 2 * innerWidth}px,${(1 - v.y) / 2 * innerHeight}px) translate(-50%,-50%)`;

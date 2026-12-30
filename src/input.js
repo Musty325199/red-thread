@@ -18,7 +18,7 @@ export function setupInput(zone, stick, knob, buttons) {
     for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, up);
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
-  const keys = {}, map = { j: 'attack', k: 'scarf', l: 'dodge', ' ': 'dodge' };
+  const keys = {}, map = { j: 'attack', k: 'scarf', l: 'dodge', ' ': 'dodge', i: 'block', o: 'item', u: 'ally', h: 'rage' };
   const dir = () => { input.x = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0); input.y = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0); };
   addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (map[k]) { if (!e.repeat) input.pressed[map[k]] = performance.now(); input.held[map[k]] = true; } keys[k] = true; dir(); });
   addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (map[k]) input.held[map[k]] = false; keys[k] = false; dir(); });

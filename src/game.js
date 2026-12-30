@@ -7,8 +7,10 @@ import { sfx } from './sfx.js';
 import { input, take } from './input.js';
 import { Hazards } from './hazards.js';
 import { KINDS, BOSSES, DIFF, HP_MUL, DMG_MUL } from './data.js';
+import { moves } from './moves.js';
 
-const POWER = { bat: 1, blade: 1.25, hammer: 1.6 };
+const POWER = { bat: 1, blade: 1.25, hammer: 1.6, spear: 1.15, sticks: .85, chain: 1, bow: 1, knives: 1 };
+const FIRST = { spear: 'poke', sticks: 'tick', chain: 'lash', bow: 'shoot', knives: 'toss' };
 const BARRELS = [[-4.6, -2.4], [4.8, -1.8], [-3.8, 2.8], [3.6, 2.6], [-1.6, -3.4], [2.2, -3.2]];
 const ATTACKS = {
   jab:    { dur: .26, at: .42, range: 1.45, arc: .2,  dmg: 8,  push: 2.2, next: 'cross' },
@@ -19,6 +21,18 @@ const ATTACKS = {
   smash:  { dur: .62, at: .56, range: 2.1,  arc: -.1, dmg: 30, push: 9,   down: true, armed: true },
   counter:{ dur: .34, at: .4,  range: 2.2,  arc: -.2, dmg: 36, push: 12,  down: true, clip: 'cross' },
   slam:   { dur: .66, at: .55, range: 2.4,  arc: -1,  dmg: 26, push: 6,   down: true, clip: 'smash', ground: true },
+  heavy:  { dur: .52, at: .46, range: 2.3,  arc: -.1, dmg: 36, push: 13,  down: true },
+  slide:  { dur: .5,  at: .25, range: 1.7,  arc: 0,   dmg: 16, push: 3,   down: true },
+  poke:   { dur: .34, at: .5,  range: 3.1,  arc: .72, dmg: 17, push: 4,   armed: true, clip: 'thrust', next: 'poke2' },
+  poke2:  { dur: .34, at: .5,  range: 3.1,  arc: .72, dmg: 19, push: 5,   armed: true, clip: 'thrust', next: 'sweep' },
+  sweep:  { dur: .5,  at: .5,  range: 2.7,  arc: -.5, dmg: 24, push: 9,   down: true, armed: true, clip: 'swingB' },
+  tick:   { dur: .2,  at: .45, range: 1.8,  arc: -.1, dmg: 11, push: 1.5, armed: true, clip: 'swingA', next: 'tock' },
+  tock:   { dur: .2,  at: .45, range: 1.8,  arc: -.1, dmg: 11, push: 1.5, armed: true, clip: 'swingB', next: 'crack' },
+  crack:  { dur: .42, at: .5,  range: 1.9,  arc: -.1, dmg: 24, push: 8,   down: true, armed: true, clip: 'smash' },
+  lash:   { dur: .5,  at: .52, range: 3.3,  arc: -.2, dmg: 17, push: 4,   armed: true, clip: 'swingA', next: 'lash2' },
+  lash2:  { dur: .5,  at: .52, range: 3.3,  arc: -.4, dmg: 21, push: 9,   down: true, armed: true, clip: 'swingB' },
+  shoot:  { dur: .46, at: .66, range: 8,    arc: .5,  dmg: 26, push: 0,   armed: true, ranged: 'arrow' },
+  toss:   { dur: .34, at: .48, range: 7,    arc: .5,  dmg: 14, push: 0,   armed: true, ranged: 'knife' },
   rage:   { dur: .7,  at: .4,  range: 4.6,  arc: -1,  dmg: 45, push: 13,  down: true, clip: 'throw', ground: true },
 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -68,7 +82,8 @@ export class Game {
     this.hazards.set(L); this.mv.set(0, 0, 0);
     const h = this.hero; h.pos.set(0, 0, 1.2); h.face = Math.PI; h.vel.set(0, 0, 0); h.set('free'); h.rig.arm(null); h.rig.root.visible = true; h.rig.root.rotation.set(0, 0, 0);
     Object.assign(h, { hpMax: load.hp, hp: load.hp, safe: 0, cool: 0, dcool: 0, durability: 0, grab: null, alive: true, rage: 0, counterT: 0 }); Object.assign(h.pose, GUARD);
-    if (start && load.weapon) { h.rig.arm(load.weapon); h.durability = (load.weapon === 'hammer' ? 12 : 16) + load.wlevel * 2; }
+    if (start && load.weapon) { h.rig.arm(load.weapon); h.durability = ({ hammer: 12, bow: 24, knives: 30, sticks: 30 }[load.weapon] || 16) + load.wlevel * 2; }
+    this.timers = []; this.setupExtras(level);
     Object.assign(this, { combo: 0, comboT: 0, best: 0, kos: 0, barrelKos: 0, ringouts: 0, returned: 0, bossKos: 0, stop: 0, slow: 0, shake: 0, over: null, wait: .8, clock: 0, running: start, bossOut: false, bossActor: null, made: 0, nextOrb: 4 });
     input.pressed = {};
     this.queue = []; this.total = 0;
@@ -97,6 +112,7 @@ export class Game {
     if (e.shield) this.giveShield(e);
     e.animate(1, idle(0, true), 30); this.enemies.push(e); return e;
   }
+  makeFriend(x, z) { const a = new Actor(this.scene, 'friend', x, z); a.hits = 0; a.animate(1, idle(0), 30); return a; }
   giveShield(e) {
     const g = e.shieldMesh = mesh(e.rig.body, new T.BoxGeometry(.74, .95, .09), 0x8d9ab5); g.position.set(0, 1.05, .52);
     const boss = mesh(g, new T.SphereGeometry(.13, 12, 10), 0xf4b62a); boss.position.z = .07;
@@ -119,7 +135,7 @@ export class Game {
   }
   callBoss() {
     this.bossOut = true; const e = this.bossActor = this.spawn('boss', 0, -2.6, .2);
-    this.hooks.toast(e.k.name); this.shake = .4; sfx.boom();
+    this.hooks.toast(e.k.name); this.shake = .4; sfx.boom(); this.cine = { t: 1.6, at: e.pos, zoom: .85 }; this.slow = 1.1; e.pos.y = 2.2; e.dur = .5; this.hero.safe = 1.4; e.rest = 2.2; e.special = 4;
   }
   get remaining() { return this.queue.length + this.enemies.filter(e => e.alive).length + (this.hasBoss && !this.bossOut ? 1 : 0) + (this.rush?.length || 0); }
   neckPoint() { const h = this.hero; h.rig.root.updateMatrixWorld(true); return h.rig.body.localToWorld(h.rig.neck.clone().add(V(0, .02, -.08))); }
@@ -142,14 +158,14 @@ export class Game {
     if (h.counterT > 0) { h.counterT = 0; this.hooks.toast('COUNTER!'); return 'counter'; }
     if (M.includes('slam') && this.enemies.some(e => e.alive && e.state === 'down' && e.t < e.dur - .5 && h.dist(e.pos) < 1.7)) return 'slam';
     const prev = h.state === 'attack' ? ATTACKS[h.atk].next : null;
-    return prev && !!ATTACKS[prev].armed === armed ? prev : armed ? 'swingA' : 'jab';
+    return prev && !!ATTACKS[prev].armed === armed ? prev : armed ? FIRST[h.rig.heldKind] || 'swingA' : 'jab';
   }
   startAttack(name) {
     const h = this.hero, A = ATTACKS[name], aim = this.stickAngle();
-    const t = this.nearest(h, Math.min(A.range, 2.2) + 1.6, aim ?? h.face, aim === undefined ? -1 : .2);
+    const t = this.nearest(h, A.ranged ? A.range : Math.min(A.range, 2.2) + 1.6, aim ?? h.face, aim === undefined ? -1 : .2);
     if (t) h.face = h.dirTo(t.pos); else if (aim !== undefined) h.face = aim;
     h.atk = name; h.set('attack', A.dur);
-    if (t && !A.ground) { const gap = h.dist(t.pos) - (A.range - .45); if (gap > 0) h.vel.set(Math.sin(h.face), 0, Math.cos(h.face)).multiplyScalar(Math.min(gap, 1.4) * 11); }
+    if (t && !A.ground && !A.ranged) { const gap = h.dist(t.pos) - (A.range - .45); if (gap > 0) h.vel.set(Math.sin(h.face), 0, Math.cos(h.face)).multiplyScalar(Math.min(gap, 1.4) * 11); }
     if (name === 'slam' || name === 'rage') h.safe = A.dur * .8;
     sfx.swish();
   }
@@ -201,13 +217,20 @@ export class Game {
   }
   strikeHero(name) {
     const h = this.hero, A = ATTACKS[name]; let landed = false;
+    this.used.add(name === 'kick' ? 'kick' : A.armed ? 'weapon' : A.ground ? 'ground' : 'punch');
+    if (A.ranged) {
+      const dmg = A.dmg * (h.rig.heldKind === this.load.weapon ? 1 + this.load.wlevel * .1 : 1);
+      if (A.ranged === 'knife') for (const k of [-.16, 0, .16]) this.fire('knife', h.face + k, dmg * .6); else this.fire('arrow', h.face, dmg);
+      if (--h.durability <= 0) { h.rig.arm(null); this.hooks.toast('OUT OF AMMO'); }
+      return;
+    }
     if (A.ground) { this.fx.ring(V(h.pos.x, .05, h.pos.z), name === 'rage' ? 0xff2740 : 0xffffff, .3, A.range, .4); this.shake = .35; this.stop = .08; sfx.boom(); }
     const base = A.dmg * (A.armed ? (POWER[h.rig.heldKind] || 1) * (h.rig.heldKind === this.load.weapon ? 1 + this.load.wlevel * .1 : 1) : 1) * this.load.power;
     for (const e of [...this.enemies]) {
       if (!HURTABLE(e) || (e.state === 'down' && !A.ground)) continue;
       const d = h.dist(e.pos) - (e.radius - .42); if (d > A.range || Math.cos(h.dirTo(e.pos) - h.face) < A.arc) continue;
-      if (e.shield && !A.ground && name !== 'counter' && Math.cos(e.dirTo(h.pos) - e.face) > .25) {
-        if (name === 'kick' || h.rig.heldKind === 'hammer') { this.dropShield(e); e.set('stun', .7); this.hooks.toast('SHIELD BROKEN'); }
+      if (e.shield && !A.ground && name !== 'counter' && name !== 'slide' && Math.cos(e.dirTo(h.pos) - e.face) > .25) {
+        if (name === 'kick' || name === 'heavy' || h.rig.heldKind === 'hammer') { this.dropShield(e); e.set('stun', .7); this.hooks.toast('SHIELD BROKEN'); }
         else { this.fx.sparks(V(e.pos.x, 1.2, e.pos.z), 0xaec4ff, 8); sfx.warn(); this.hooks.toast('PULL THE SHIELD'); }
         continue;
       }
@@ -229,6 +252,7 @@ export class Game {
     this.hooks.number(p, dmg, big);
     if (dmg > 4) { big ? sfx.heavy() : sfx.hit(); this.stop = big ? .08 : .04; this.shake = Math.max(this.shake, big ? .22 : .08); }
     e.beat = e.time - (e.hitAt ?? -9) < 1 ? (e.beat || 0) + 1 : 1; e.hitAt = e.time;
+    if (big) this.punch = Math.max(this.punch, .07);
     const k = e.k.boss ? .18 : e.k.heavy ? .35 : 1;
     e.vel.set(Math.sin(dir), 0, Math.cos(dir)).multiplyScalar(push * k);
     if (e.hp <= 0) return this.kill(e, dir);
@@ -236,6 +260,7 @@ export class Game {
       e.beat = 0; e.face = dir + Math.PI; e.set('evade', .34); e.vel.set(Math.sin(dir), 0, Math.cos(dir)).multiplyScalar(7); e.rest = 0; return;
     }
     if (e.k.boss) {                                    // bosses shrug off most hits
+      const was = e.stage; this.stages(e); if (e.stage !== was && was) return;
       if (e.beat >= 6 && e.state !== 'stun') { e.beat = 0; e.set('windup', .5); e.move = 'slam'; this.warn(e, 2.6, .5); }
       else if (down && e.state === 'free') e.set('hurt', .25);
       return;
@@ -254,8 +279,9 @@ export class Game {
   }
   counted(e) {
     if (--this.nextOrb <= 0 || e.k.boss) { this.nextOrb = 6; this.dropHealth(e.pos); }
+    if (--this.nextItem <= 0) { this.nextItem = 9; this.dropItem(e.pos); }
     if (e.k.boss) { this.bossKos++; this.wait = 1.2; this.slow = 1.2; this.shake = .5; this.hooks.toast(`${e.k.name} IS DOWN`); }
-    if (this.finished()) { this.slow = 1.3; this.hooks.toast('FINISH!'); }
+    if (this.finished()) { this.slow = 1.5; this.cine = { t: 1.3, at: e.pos.clone() }; this.hooks.toast('FINISH!'); }
   }
   finished() { const L = this.level; return !['survive', 'ringout', 'endless'].includes(L.type) && this.remaining === 0; }
   dropHealth(at) {
@@ -274,13 +300,20 @@ export class Game {
     if (this.hero.dist(at) < radius * .65) this.hurtHero(Math.round(14 * this.load.diff.dmg), Math.atan2(this.hero.pos.x - at.x, this.hero.pos.z - at.z));
   }
   warn(e, r, dur, color = 0xffdd33) { sfx.warn(); this.fx.ring(V(e.pos.x, .05, e.pos.z), color, r, .4, dur); }
-  hurtHero(dmg, dir) {
+  hurtHero(dmg, dir, by) {
     const h = this.hero; if (!h.alive || this.over !== null) return;
+    if (h.state === 'block' && h.safe <= 0 && Math.cos(h.face - dir - Math.PI) > -.1) {
+      const p = V(h.pos.x + Math.sin(h.face) * .5, 1.25, h.pos.z + Math.cos(h.face) * .5);
+      if (h.parryT > 0) { h.safe = .5; this.used.add('parry'); this.fx.sparks(p, 0xffd45a, 24, 9); this.fx.ring(p, 0xffd45a, .2, 1.4, .25, false); this.slow = .4; this.punch = .1; h.rage = Math.min(100, h.rage + 18);
+        if (by?.alive) { by.set('stun', by.k.boss ? 1 : 1.6); } this.hooks.toast('PARRY!'); sfx.snatch(); return; }
+      this.fx.sparks(p, 0xaec4ff, 10); sfx.hit(); this.stop = .04; h.safe = .35; h.vel.set(Math.sin(dir) * 3, 0, Math.cos(dir) * 3);
+      h.hp = Math.max(1, h.hp - Math.round(dmg * .2)); this.hurtTaken += dmg * .2; return;
+    }
     if (h.safe > 0) {                                   // dodged at the last moment
       if (h.state === 'dodge' && this.load.moves.includes('counter') && h.counterT <= 0) { h.counterT = .9; this.slow = .35; this.hooks.toast('HIT NOW!'); }
       return;
     }
-    h.hp = Math.max(0, h.hp - dmg); this.combo = 0; h.safe = .8; h.grab = null; sfx.hurt(); this.hooks.buzz(45); this.shake = .25; this.stop = .06;
+    h.hp = Math.max(0, h.hp - dmg); this.hurtTaken += dmg; this.combo = 0; h.safe = .8; h.grab = null; sfx.hurt(); this.hooks.buzz(45); this.shake = .25; this.stop = .06;
     this.fx.sparks(V(h.pos.x, 1.25, h.pos.z), 0xff4455, 14); this.hooks.flash();
     h.vel.set(Math.sin(dir), 0, Math.cos(dir)).multiplyScalar(dmg > 18 ? 7 : 3.5); h.face = dir + Math.PI;
     if (h.hp <= 0) { h.alive = false; h.set('dead', 1); this.end(false); }
@@ -295,7 +328,7 @@ export class Game {
     if (this.over !== null) return;
     this.over = won;
     this.hooks.over(won, { kos: this.kos, best: this.best, hp: this.hero.hp / this.hero.hpMax * 100, barrel: this.barrelKos, ringout: this.ringouts, back: this.returned, boss: this.bossKos,
-      falls: 0, friend: this.friend ? this.friend.hp / this.friend.hpMax * 100 : 0, time: this.clock });
+      falls: 0, style: this.style(), friend: this.friend ? this.friend.hp / this.friend.hpMax * 100 : 0, time: this.clock });
   }
   win() { this.hero.set('win', .5); for (const e of [...this.enemies]) if (e.alive) this.damage(e, 9999, this.hero.dirTo(e.pos), 6, true); this.end(true); }
   objective() {
@@ -326,10 +359,11 @@ export class Game {
     this.world.update(dt);
     if (this.stop > 0) { this.stop -= dt; this.fx.update(dt * .25); return; }
     if (this.slow > 0) { this.slow -= dt; dt *= .3; }
-    this.shake = Math.max(0, this.shake - dt * 1.4);
+    this.shake = Math.max(0, this.shake - dt * 1.4); this.punch = Math.max(0, this.punch - dt * .45);
+    if (this.cine && (this.cine.t -= dt / (this.slow > 0 ? .3 : 1)) <= 0) this.cine = null;
     this.updateHero(dt);
     for (const e of [...this.enemies]) this.updateEnemy(e, dt);
-    this.updateShots(dt); this.updateOrbs(dt); this.updateFriend(dt);
+    this.updateShots(dt); this.updateOrbs(dt); this.updateFriend(dt); this.updateExtras(dt);
     this.separate();
     if (this.running && this.over === null) this.hazards.update(dt, this);
     this.fx.update(dt);
@@ -346,14 +380,15 @@ export class Game {
     let target, rate = 16;
     if (live) {
       const canCancel = h.state === 'free' || (h.state === 'attack' && h.u > .62) || (h.state === 'whip' && h.u > .5) || (h.state === 'throw' && h.u > .8);
-      if (h.state !== 'dodge' && h.state !== 'dead' && h.dcool <= 0 && (h.state !== 'hurt' || h.u > .6) && take('dodge')) {
+      if (!['dodge', 'dead', 'wall', 'dive', 'lift', 'dash', 'flurry'].includes(h.state) && h.dcool <= 0 && (h.state !== 'hurt' || h.u > .6) && take('dodge')) {
         h.dcool = .55;
         const a = this.stickAngle() ?? h.face + Math.PI; h.face = a; h.set('dodge', .42); h.safe = .36; h.vel.set(Math.sin(a), 0, Math.cos(a)).multiplyScalar(11.5); sfx.swish();
-      } else if (h.rage >= 100 && h.state !== 'dead' && take('rage', 400)) { h.rage = 0; this.hooks.toast('RED RAGE!'); this.startAttack('rage');
-        this.scarf.strike(() => V(h.pos.x + Math.sin(h.t * 22) * 4, 1, h.pos.z + Math.cos(h.t * 22) * 4)); }
-      else if ((canCancel || this.catchable()) && h.state !== 'dead' && take('scarf')) this.startScarf();
-      else if ((canCancel || (h.counterT > 0 && h.state === 'dodge')) && (take('attack', 400) || input.held.attack)) this.startAttack(this.chooseAttack());
-    }
+      } else if (h.rage >= 100 && !['dead', 'wall', 'dive'].includes(h.state) && take('rage', 400)) { h.rage = 0; this.special(); }
+      else if (h.state !== 'dead' && h.state !== 'hurt' && this.extraInput(h, canCancel, dt)) {}
+      else if ((canCancel || this.catchable()) && !['dead', 'wall', 'dive'].includes(h.state) && take('scarf')) this.startScarf();
+      else if ((canCancel || (h.counterT > 0 && h.state === 'dodge')) && take('attack', 400)) this.startAttack(this.chooseAttack());
+      this.tryWall(h);
+    } else if (['block', 'charge'].includes(h.state)) h.set('free');
     switch (h.state) {
       case 'attack': { const A = ATTACKS[h.atk]; if (!h.done && h.u >= A.at) { h.done = true; this.strikeHero(h.atk); }
         target = sample(CLIPS[A.clip || h.atk], h.u); rate = 40; if (h.u >= 1) h.set('free'); break; }
@@ -365,6 +400,7 @@ export class Game {
       case 'dead': target = sample(CLIPS.fall, h.u); break;
       case 'win': target = sample(CLIPS.win, h.u); rate = 9; break;
       default: {
+        const extra = this.extraState(h, dt); if (extra) { [target, rate] = extra; break; }
         const want = live && mag > .12 ? V(input.x / mag, 0, input.y / mag).multiplyScalar(5 * Math.max(.4, mag)) : V();
         this.mv.lerp(want, 1 - Math.exp(-dt * (want.lengthSq() ? 14 : 20)));
         const sp = this.mv.length();
@@ -372,6 +408,7 @@ export class Game {
         else { target = idle(h.time, !!h.rig.heldKind); rate = 12; }
       }
     }
+    if (!['wall', 'dive'].includes(h.state) && h.pos.y > 0) h.pos.y = Math.max(0, h.pos.y - dt * 8);
     if (h.state !== 'free') this.mv.multiplyScalar(Math.exp(-dt * 12));
     h.pos.x += h.vel.x * dt; h.pos.z += h.vel.z * dt; h.vel.multiplyScalar(Math.exp(-dt * (h.state === 'dodge' ? 4.5 : 10)));
     h.pos.x = clamp(h.pos.x, -HALF_X + .35, HALF_X - .35); h.pos.z = clamp(h.pos.z, -HALF_Z + .35, HALF_Z - .35);
@@ -402,7 +439,7 @@ export class Game {
         if (move) { e.pos.x += Math.sin(dir) * sp * move * dt; e.pos.z += Math.cos(dir) * sp * move * dt; e.phase += sp * Math.abs(move) * dt * 2.6; target = run(move > 0 ? e.phase : -e.phase, e.armed); }
         else target = idle(e.time, e.armed);
         if (!live) break;
-        if (e.k.boss && e.special <= 0 && d < 11) this.special(e, d);
+        if (e.k.boss && e.special <= 0 && d < 11) this.bossMove(e, d);
         else if (ready && d <= e.k.reach) {
           e.move = e.k.bomb ? 'bomb' : e.k.ranged || 'hit'; e.set('windup', e.k.windup);
           if (e.move === 'hit') this.warn(e, e.k.reach, e.k.windup);
@@ -417,10 +454,10 @@ export class Game {
         if (!e.done && e.u >= .3) { e.done = true;
           const reach = e.armed ? e.k.reach + .25 : e.k.reach, dmg = e.armed || e.k.boss ? e.k.dmg : Math.round(e.k.dmg * .5);
           if (e.k.heavy) { this.fx.ring(V(e.pos.x + Math.sin(e.face) * 1.2, .05, e.pos.z + Math.cos(e.face) * 1.2), 0xffffff, .2, 1.9, .35); this.shake = .3; sfx.heavy(); }
-          if (e.dist(prey.pos) <= reach && Math.cos(e.dirTo(prey.pos) - e.face) > (e.k.heavy ? -.1 : .35)) prey === h ? this.hurtHero(dmg, e.face) : this.hurtFriend(dmg); }
+          if (e.dist(prey.pos) <= reach && Math.cos(e.dirTo(prey.pos) - e.face) > (e.k.heavy ? -.1 : .35)) prey === h ? this.hurtHero(dmg, e.face, e) : this.hurtFriend(dmg); }
         if (e.u >= 1) { e.rest = e.k.rest * (.8 + Math.random() * .6); e.set('free'); } break;
       case 'charge': target = run(e.phase += dt * 22, e.armed); rate = 30; e.pos.x += Math.sin(e.face) * 10 * dt; e.pos.z += Math.cos(e.face) * 10 * dt;
-        if (!e.done && e.dist(h.pos) < e.radius + .6) { e.done = true; this.hurtHero(e.k.dmg, e.face); }
+        if (!e.done && e.dist(h.pos) < e.radius + .6) { e.done = true; this.hurtHero(e.k.dmg, e.face, e); }
         if (e.u >= 1 || Math.abs(e.pos.x) > HALF_X - .6 || Math.abs(e.pos.z) > HALF_Z - .6) { this.shake = .3; e.set('stun', 1.1); } break;
       case 'spin': target = sample(CLIPS.throw, (e.t % .5) / .5); rate = 45; e.face += dt * 3; e.pos.x += Math.sin(e.dirTo(h.pos)) * 2.4 * dt; e.pos.z += Math.cos(e.dirTo(h.pos)) * 2.4 * dt;
         if (Math.floor(e.t / .5) !== e.beatN) { e.beatN = Math.floor(e.t / .5); this.fx.ring(V(e.pos.x, .8, e.pos.z), 0xffffff, .4, 2.4, .25); sfx.swish(); if (e.dist(h.pos) < 2.3) this.hurtHero(Math.round(e.k.dmg * .7), e.dirTo(h.pos)); }
@@ -478,7 +515,7 @@ export class Game {
       default: e.set('strike', .42); sfx.swish(); if (!e.k.heavy) e.vel.set(Math.sin(e.face), 0, Math.cos(e.face)).multiplyScalar(3);
     }
   }
-  special(e, d) {
+  bossMove(e, d) {
     const moves = e.k.moves.filter(m => !(m === 'call' && this.enemies.filter(o => o.alive).length > 2) && !(m === 'shield' && e.shield) && !(['slam', 'spin'].includes(m) && d > 4));
     e.special = 3.6 * this.load.diff.rest;
     if (!moves.length) return;
@@ -500,8 +537,11 @@ export class Game {
       const s = this.shots[i]; s.life -= dt; s.vel.y -= s.g * dt * (s.friendly ? .2 : 1); s.pos.addScaledVector(s.vel, dt);
       if (s.kind === 'arrow') s.m.lookAt(s.pos.x + s.vel.x, s.pos.y + s.vel.y, s.pos.z + s.vel.z); else s.m.rotation.x += dt * 12;
       let done = s.life <= 0 || Math.abs(s.pos.x) > 11 || Math.abs(s.pos.z) > 8;
+      if (!s.friendly && h.state === 'block' && s.pos.y < 2 && Math.hypot(h.pos.x - s.pos.x, h.pos.z - s.pos.z) < 1) {
+        if (h.parryT > 0) { this.used.add('parry'); this.sendBack(s); continue; }
+        this.fx.sparks(s.pos, 0xaec4ff, 12); sfx.hit(); this.scene.remove(s.m); this.shots.splice(i, 1); continue; }
       if (s.friendly) { const e = this.enemies.find(o => HURTABLE(o) && Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z) < o.radius + .35);
-        if (e) { if (e.shield) this.dropShield(e); if (s.kind === 'bomb') this.blast(s.pos, 2.4, 45, true); else this.damage(e, 34, Math.atan2(s.vel.x, s.vel.z), 6, true); done = true; } }
+        if (e) { if (e.shield) this.dropShield(e); if (s.kind === 'bomb') this.blast(s.pos, 2.4, 45, true); else this.damage(e, s.mine ? s.dmg : 34, Math.atan2(s.vel.x, s.vel.z), s.mine ? 3 : 6, !s.mine); done = true; } }
       else if (s.pos.y < 2 && Math.hypot(h.pos.x - s.pos.x, h.pos.z - s.pos.z) < .55) {
         if (h.safe > 0) this.hurtHero(0, 0); else { this.hurtHero(s.dmg, Math.atan2(s.vel.x, s.vel.z)); done = true; } }
       else if (this.friend && s.pos.y < 1.8 && this.friend.pos.distanceTo(V(s.pos.x, 0, s.pos.z)) < .5) { this.hurtFriend(s.dmg); done = true; }
@@ -554,3 +594,4 @@ export class Game {
     }
   }
 }
+Object.assign(Game.prototype, moves);

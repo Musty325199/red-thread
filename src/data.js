@@ -77,6 +77,11 @@ export const WEAPONS = [
   { id: 'bat',    name: 'Nail Bat',     price: 300,  info: 'Start armed. 16 swings' },
   { id: 'blade',  name: 'Plasma Blade', price: 700,  info: 'Hits 25% harder. 16 swings' },
   { id: 'hammer', name: 'Titan Hammer', price: 1200, info: 'Hits 60% harder. 12 swings' },
+  { id: 'spear',  name: 'Long Spear',   price: 900,  info: 'Longest reach. Special: Pierce' },
+  { id: 'sticks', name: 'Twin Sticks',  price: 1100, info: 'Very fast combos. Special: Flurry' },
+  { id: 'chain',  name: 'Iron Chain',   price: 1500, info: 'Wide swings. Special: pull them all in' },
+  { id: 'bow',    name: 'Night Bow',    price: 1800, info: 'Shoot from far. Special: Arrow Rain' },
+  { id: 'knives', name: 'Throwing Knives', price: 2200, info: 'Three at a time. Special: Fan' },
 ];
 export const UPGRADES = [
   { id: 'health', name: 'Health', info: '+20 health each level' },
