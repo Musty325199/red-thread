@@ -38,16 +38,16 @@ export const LEVELS = [
   L('The Foreman', 'Take the building site', { place: 'site', foes: { grunt: 8, shield: 3, shadow: 3 }, beam: true, goals: [['ringout', 3], ['hp', 40]] }),
   L('Roof Run', 'Swing across the roofs', { type: 'run', run: { length: 14, chase: false }, foes: { grunt: 3 }, goals: [['falls', 0], ['hp', 50]] }),
   L('Bottle Alley', 'Send their bottles back', { place: 'market', foes: { grunt: 7, thrower: 5, shadow: 3 }, goals: [['back', 3], ['combo', 10]] }),
-  L('Hold Him Up', 'Protect your friend', { type: 'rescue', place: 'site', foes: { grunt: 9, shadow: 4, bomber: 2 }, goals: [['friend', 60], ['hp', 40]] }),
+  L('Hold Him Up', 'Protect your friend', { type: 'rescue', place: 'harbour', foes: { grunt: 9, shadow: 4, bomber: 2 }, goals: [['friend', 60], ['hp', 40]] }),
   L('Freight Line', 'Fight on the moving train', { place: 'train', foes: { grunt: 6, shadow: 6, archer: 2 }, barrels: 3, goals: [['ringout', 4], ['combo', 12]] }),
-  L('Hot Floor', 'Send 6 off the roof', { type: 'ringout', ringout: 6, foes: { grunt: 8, shadow: 4, bomber: 3 }, vents: true, goals: [['hp', 50], ['time', 100]] }),
-  L('Ticket Please', 'Clear the carriages', { place: 'train', foes: { grunt: 8, shield: 4, bomber: 4 }, goals: [['barrel', 2], ['hp', 40]] }),
+  L('Hot Floor', 'Send 6 off the roof', { type: 'ringout', place: 'factory', ringout: 6, foes: { grunt: 8, shadow: 4, bomber: 3 }, vents: true, goals: [['hp', 50], ['time', 100]] }),
+  L('Last Train', 'Clear the platform', { place: 'subway', foes: { grunt: 8, shield: 4, bomber: 4 }, goals: [['barrel', 2], ['hp', 40]] }),
   L('The Thief', 'Chase down the thief', { type: 'run', run: { length: 18, chase: true }, foes: { grunt: 4, shadow: 2 }, goals: [['falls', 0], ['hp', 50]] }),
-  L('Bomb Yard', 'Throw them into each other', { place: 'site', foes: { bomber: 7, shield: 4, thrower: 3, grunt: 4 }, barrels: 5, goals: [['barrel', 3], ['combo', 12]] }),
-  L('Long Night', 'Survive 90 seconds', { type: 'survive', survive: 90, foes: { grunt: 8, shadow: 6, thrower: 3, shield: 3 }, cap: 5, goals: [['hp', 40], ['combo', 15]] }),
-  L('Silk and Steel', 'Break her web', { place: 'market', foes: { shadow: 8, archer: 4, shield: 4 }, cap: 5, goals: [['hp', 40], ['combo', 14]] }),
-  L('The Vault Roof', 'Get past the collector', { place: 'site', foes: { brute: 3, shield: 4, bomber: 4, archer: 3 }, beam: true, vents: true, goals: [['ringout', 4], ['hp', 30]] }),
-  L('The Drainer', 'Bring the colour back', { foes: { shadow: 6, brute: 2, thrower: 3, grunt: 5 }, cap: 5, barrels: 4, goals: [['hp', 30], ['combo', 15]] }),
+  L('Bomb Yard', 'Throw them into each other', { place: 'highway', foes: { bomber: 7, shield: 4, thrower: 3, grunt: 4 }, barrels: 5, goals: [['barrel', 3], ['combo', 12]] }),
+  L('Long Night', 'Survive 90 seconds', { type: 'survive', place: 'snow', survive: 90, foes: { grunt: 8, shadow: 6, thrower: 3, shield: 3 }, cap: 5, goals: [['hp', 40], ['combo', 15]] }),
+  L('Silk and Steel', 'Break her web', { place: 'temple', foes: { shadow: 8, archer: 4, shield: 4 }, cap: 5, goals: [['hp', 40], ['combo', 14]] }),
+  L('The Vault Roof', 'Get past the collector', { place: 'harbour', foes: { brute: 3, shield: 4, bomber: 4, archer: 3 }, beam: true, vents: true, goals: [['ringout', 4], ['hp', 30]] }),
+  L('The Drainer', 'Bring the colour back', { place: 'sky', foes: { shadow: 6, brute: 2, thrower: 3, grunt: 5 }, cap: 5, barrels: 4, goals: [['hp', 30], ['combo', 15]] }),
 ].map((l, index) => ({ ...l, index, boss: index, chapter: 0, n: index }));
 // chapters two and three replay the city harder: more enemies, new hazards, tougher bosses
 export const CHAPTERS = [{ name: 'Grey City', need: 0 }, { name: 'Black Rain', need: 30 }, { name: 'No Colour', need: 70 }, { name: 'Iron Night', need: 115 }, { name: 'Deep Ink', need: 165 }, { name: 'Last Thread', need: 215 }];
@@ -120,7 +120,7 @@ export function dailyLogin() {
   save.streak = save.lastDay === yk ? save.streak + 1 : 1; save.lastDay = today(); const reward = 50 * Math.min(7, save.streak); save.coins += reward; persist(); return reward;
 }
 export const week = () => Math.floor((Date.now() / 864e5 + 3) / 7);
-export const rushLevel = () => { const w = week(); return { name: 'Boss Rush', goal: 'Four bosses, one life', place: ['roof', 'market', 'site', 'train'][w % 4], type: 'rush', foes: {}, barrels: 3, goals: [], index: 6, chapter: 0,
+export const rushLevel = () => { const w = week(); return { name: 'Boss Rush', goal: 'Four bosses, one life', place: ['temple', 'sky', 'factory', 'harbour'][w % 4], type: 'rush', foes: {}, barrels: 3, goals: [], index: 6, chapter: 0,
   bosses: [0, 1, 2, 3].map(i => (w * 3 + i * 4) % 16), rush: true }; };
 export const MOVES = [
   { id: 'counter', name: 'Counter', price: 400, info: 'Dodge at the last moment, then HIT' },
@@ -144,7 +144,7 @@ export const STORY = {
   15: ['There he is. The Drainer.', 'Take it all back.'],
 };
 const fresh = () => ({ coins: 0, stars: [], weapons: ['fists'], weapon: null, up: { health: 0, power: 0, scarf: 0 }, moves: [], outfits: ['classic'], outfit: 'classic',
-  difficulty: 'normal', best: 0, wlevel: {}, total: {}, got: [], mission: {}, streak: 0, lastDay: '', rush: -1, xp: 0, daily: '', seen: [], sound: true, music: true, buzz: true, lefty: false });
+  difficulty: 'normal', best: 0, wlevel: {}, total: {}, got: [], mission: {}, streak: 0, lastDay: '', chest: { wins: 0 }, tut: false, rush: -1, xp: 0, daily: '', seen: [], sound: true, music: true, buzz: true, lefty: false });
 export const save = fresh();
 try {
   Object.assign(save, JSON.parse(localStorage.getItem('rt.save') || '{}'));
@@ -156,7 +156,7 @@ export const nextLevel = () => { const i = LEVELS.findIndex((_, k) => !(save.sta
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 export function dailyLevel() {
   let s = [...today()].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 233280, 7); const r = n => (s = (s * 9301 + 49297) % 233280) % n;
-  const places = ['roof', 'market', 'site', 'train'], kinds = ['shadow', 'shield', 'thrower', 'bomber', 'archer', 'brute'];
+  const places = ['roof', 'market', 'site', 'train', 'harbour', 'temple', 'subway', 'highway', 'factory', 'snow', 'sky'], kinds = ['shadow', 'shield', 'thrower', 'bomber', 'archer', 'brute'];
   const a = kinds[r(6)], b = kinds[(kinds.indexOf(a) + 1 + r(5)) % 6], mod = r(3);
   return { name: 'Daily Fight', goal: ['Fire vents are on', 'The beam is swinging', 'Barrels everywhere'][mod], place: places[r(4)], type: 'fight', cap: 4,
     barrels: mod === 2 ? 6 : 2, vents: mod === 0, beam: mod === 1, foes: { grunt: 6, [a]: a === 'brute' ? 2 : 4, [b]: b === 'brute' ? 2 : 4 }, goals: [['hp', 50], ['combo', 10]], index: 7, chapter: 0, boss: r(12), daily: true };

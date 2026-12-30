@@ -1,6 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
 import { buildWorld } from './world.js';
 import { Run } from './run.js';
+import { cityMap, nodeXY } from './map.js';
 import { FX } from './fx.js';
 import { Game } from './game.js';
 import { input, setupInput } from './input.js';
@@ -15,7 +16,7 @@ const scene = new T.Scene(), camera = new T.PerspectiveCamera(46, 1, .1, 120);
 const world = buildWorld(scene);
 const fx = new FX(scene);
 
-let screen = 'home', level = LEVELS[0], mode = null, chapter = 0, runStats = null, toastTimer, resultTimer, shown = null;
+let screen = 'home', level = LEVELS[0], mode = null, chapter = 0, sel = 0, awards = false, runStats = null, toastTimer, resultTimer, shown = null;
 const nums = [];
 const restart = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
 const hooks = {
@@ -41,6 +42,7 @@ const hooks = {
     if (won && L.daily && save.daily !== today()) { save.daily = today(); coins += 500; extra.push('Daily reward +500'); }
     if (won && L.rush && save.rush !== week()) { save.rush = week(); coins += 1500; extra.push('Weekly reward +1500'); }
     if (L.type === 'endless' && r.kos > save.best) { save.best = r.kos; extra.push('New Endless record'); }
+    if (won && ++save.chest.wins === 3) extra.unshift('Victory chest is ready');
     save.coins += coins; if (campaign && won) save.stars[L.n] = Math.max(save.stars[L.n] || 0, got);
     for (const [t, c] of record({ kos: r.kos, boss: r.boss, ringout: r.ringout, barrel: r.barrel, back: r.back, combo: r.best, wins: won ? 1 : 0 })) extra.push(`${t} +${c}`);
     save.xp += r.kos * 5 + got * 20;
@@ -49,7 +51,7 @@ const hooks = {
     resultTimer = setTimeout(() => {
       shown = won;
       $('rTitle').textContent = won ? (L.n === LEVELS.length - 1 ? 'THE COLOUR RETURNS' : L.n !== undefined && L.index === 15 ? 'CHAPTER CLEARED' : 'ROOF CLEARED') : L.type === 'endless' ? `${r.kos} KNOCKED OUT` : 'THE THREAD SNAPPED';
-      $('rStars').innerHTML = won && campaign ? starRow(got) : '';
+      $('rStars').innerHTML = won && campaign ? starRow(got) : ''; $('rChest').textContent = won ? `Victory chest ${Math.min(3, save.chest.wins)}/3` : '';
       $('rStats').innerHTML = `<span><b>${r.kos}</b>KO</span><span><b>${r.best}</b>best combo</span><span><b>+${coins}</b>coins</span>`;
       $('rHint').innerHTML = [...(campaign ? L.goals.map(([k, v], i) => `${met[i] ? '★' : '☆'} ${GOAL_TEXT[k](v)}`) : []), ...extra.slice(0, 4), ...(won ? [] : ['Buy upgrades, then try again'])].join('<br>');
       const nxt = campaign && L.n < LEVELS.length - 1 && unlocked(L.n + 1);
@@ -71,6 +73,9 @@ function show(name) {
   screen = name;
   for (const s of SCREENS) $(s).hidden = s !== name;
   document.body.classList.toggle('playing', name === 'play');
+  const tabs = ['home', 'levels', 'shop', 'upgrades', 'styles'];
+  $('nav').hidden = !tabs.includes(name); $('tip').hidden = true;
+  for (const b of $('nav').children) b.classList.toggle('on', b.dataset.go === name);
   setAudio({ sound: save.sound, music: save.music, fight: name === 'play' });
   for (const el of document.querySelectorAll('.coins')) el.textContent = save.coins.toLocaleString('en');
   render[name]?.();
@@ -93,11 +98,16 @@ const coin = n => `${n} ●`;
 const render = {
   home() { const L = LEVELS[nextLevel()]; $('playSub').textContent = unlocked(L.n) ? `${L.chapter + 1}-${L.index + 1} · ${L.name}` : `EARN ${CHAPTERS[L.chapter].need - stars()} MORE ★`;
     const r = rankOf(save.xp); $('rank').textContent = `${RANKS[r]} · ${stars()} ★`;
+    const ready = save.chest.wins >= 3; $('chest').classList.toggle('ready', ready); $('chestSub').textContent = ready ? 'OPEN' : `CHEST ${save.chest.wins}/3`;
     $('dailySub').textContent = save.daily === today() ? 'DONE' : '+500'; $('rushSub').textContent = save.rush === week() ? 'DONE' : '+1500'; $('endSub').textContent = `BEST ${save.best}`; },
   levels() {
-    $('chapters').innerHTML = CHAPTERS.map((c, i) => `<button class="tab ${i === chapter ? 'on' : ''}" data-chapter="${i}">${c.name}${stars() < c.need ? `<br>${c.need} ★` : ''}</button>`).join('');
-    $('levelList').innerHTML = LEVELS.slice(chapter * 16, chapter * 16 + 16).map(l => card(unlocked(l.n) ? '' : 'locked', `data-level="${l.n}"`, `${l.index + 1}. ${l.name}`, l.goal,
-      unlocked(l.n) ? `<span class="stars">${starRow(save.stars[l.n] || 0)}</span>` : 'LOCKED')).join(''); },
+    const c = CHAPTERS[chapter], list = LEVELS.slice(chapter * 16, chapter * 16 + 16);
+    if (!list.some(l => l.n === sel)) sel = (list.find(l => !(save.stars[l.n] > 0)) || list[15]).n;
+    $('chName').textContent = c.name.toUpperCase();
+    $('chSub').textContent = stars() < c.need ? `Needs ${c.need} ★ · you have ${stars()}` : `Chapter ${chapter + 1} of ${CHAPTERS.length} · ${list.reduce((s, l) => s + (save.stars[l.n] || 0), 0)}/48 ★`;
+    $('chPrev').style.visibility = chapter ? 'visible' : 'hidden'; $('chNext').style.visibility = chapter < CHAPTERS.length - 1 ? 'visible' : 'hidden';
+    $('map').innerHTML = cityMap(list, LEVELS[sel].index, l => ({ open: unlocked(l.n), stars: save.stars[l.n] || 0 }));
+    $('fight').querySelector('b').textContent = unlocked(sel) ? 'FIGHT' : 'LOCKED'; $('fightSub').textContent = `${LEVELS[sel].name} · ${LEVELS[sel].goal}`; },
   shop() { $('shopList').innerHTML = WEAPONS.map(w => { const own = !w.id || save.weapons.includes(w.id), on = save.weapon === w.id, lv = save.wlevel[w.id] || 0;
     return card(on ? 'on' : '', `data-weapon="${w.id || ''}"`, w.name + (lv ? ` +${lv}` : ''), w.info, on ? 'EQUIPPED' : own ? 'EQUIP' : coin(w.price))
       + (on && w.id && lv < 5 ? card('sub', `data-forge="${w.id}"`, `Sharpen ${w.name}`, '+10% damage, +2 swings', coin(WEAPON_COST[lv])) : ''); }).join(''); },
@@ -111,7 +121,8 @@ const render = {
     const row = (text, have, n, reward, done) => card(done ? 'on' : '', '', text, `${Math.min(have, n)}/${n}`, done ? 'DONE' : coin(reward));
     $('goalList').innerHTML = card('', '', RANKS[r], next, `RANK ${r + 1}`) + '<h3>TODAY</h3>' + missions().map(m => row(m.text, m.have, m.n, m.reward, m.done)).join('')
       + '<h3>ACHIEVEMENTS</h3>' + ACHIEVEMENTS.filter(a => !save.got.includes(a.id)).filter((a, i, l) => l.findIndex(b => b.key === a.key) === i).map(a => row(a.text, progress(a.key), a.n, a.reward, false)).join('')
-      + `<p class="tiny">${save.got.length} of ${ACHIEVEMENTS.length} earned</p>`; },
+      + `<p class="tiny">${save.got.length} of ${ACHIEVEMENTS.length} earned</p>`;
+    if (awards) requestAnimationFrame(() => $('goalList').querySelectorAll('h3')[1]?.scrollIntoView()); },
   settings() { for (const k of ['sound', 'music', 'buzz', 'lefty']) $('set-' + k).classList.toggle('on', !!save[k]); $('diffName').textContent = DIFF[save.difficulty].name.toUpperCase(); },
   pause() { $('pauseGoals').innerHTML = level.n !== undefined ? level.goals.map(([k, v]) => '☆ ' + GOAL_TEXT[k](v)).join('<br>') : level.goal; },
 };
@@ -120,8 +131,14 @@ function note(t) { const el = $('note'); el.textContent = t; restart(el, 'show')
 document.addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b || b.dataset.act) return;
   unlock(); const d = b.dataset;
-  if (d.go) { sfx.tap(); return d.go === 'home' ? home() : show(d.go); }
-  if (b.id === 'play') { sfx.tap(); const n = nextLevel(); if (unlocked(n)) return play(LEVELS[n]); chapter = Math.floor(n / 16); return show('levels'); }
+  if (d.go) { sfx.tap(); if (d.go === 'home') return home(); awards = !!d.awards;
+    if (d.go === 'levels') { sel = LEVELS[nextLevel()].n; chapter = LEVELS[sel].chapter; show('levels'); return scrollMap(); }
+    return show(d.go); }
+  if (b.id === 'chPrev' || b.id === 'chNext') { chapter += b.id === 'chNext' ? 1 : -1; sfx.tap(); show('levels'); return scrollMap(); }
+  if (b.id === 'fight') { if (!unlocked(sel)) { sfx.no(); return note(stars() < CHAPTERS[chapter].need ? `Earn ${CHAPTERS[chapter].need - stars()} more stars` : 'Clear the level before it first'); } sfx.tap(); return play(LEVELS[sel]); }
+  if (b.id === 'chest') { if (save.chest.wins < 3) { sfx.no(); return note(`Win ${3 - save.chest.wins} more fights to open it`); }
+    const prize = 250 + Math.floor(Math.random() * 6) * 50 + rankOf(save.xp) * 40; save.chest = { wins: save.chest.wins - 3 }; save.coins += prize; sfx.buy(); note(`Chest: +${prize} coins`); persist(); return show('home'); }
+  if (b.id === 'play') { sfx.tap(); const n = nextLevel(); if (unlocked(n)) return play(LEVELS[n]); sel = n; chapter = Math.floor(n / 16); show('levels'); return scrollMap(); }
   if (b.id === 'daily') { sfx.tap(); return play(dailyLevel()); }
   if (b.id === 'rush') { if (!(save.stars[3] > 0)) { sfx.no(); return note('Clear level 4 to open Boss Rush'); } sfx.tap(); return play(rushLevel()); }
   if (b.id === 'endless') { sfx.tap(); return play(endlessLevel()); }
@@ -130,8 +147,6 @@ document.addEventListener('click', ev => {
   if (b.id === 'storyGo') { sfx.tap(); save.seen.push(level.n); persist(); return play(level); }
   if (b.id === 'pauseBtn') { clearInput(); return show('pause'); }
   if (b.id === 'resume') { sfx.tap(); return show('play'); }
-  if (d.chapter !== undefined) { chapter = +d.chapter; sfx.tap(); }
-  if (d.level !== undefined) { const n = +d.level; if (!unlocked(n)) { sfx.no(); const c = CHAPTERS[Math.floor(n / 16)]; return note(stars() < c.need ? `Earn ${c.need - stars()} more stars` : 'Clear the level before it first'); } sfx.tap(); return play(LEVELS[n]); }
   if (d.weapon !== undefined) { const w = WEAPONS.find(x => (x.id || '') === d.weapon);
     if (w.id && !save.weapons.includes(w.id)) { if (!spend(w.price)) return; save.weapons.push(w.id); } else sfx.tap(); save.weapon = w.id; }
   if (d.forge) { const n = save.wlevel[d.forge] || 0; if (n >= 5 || !spend(WEAPON_COST[n])) return; save.wlevel[d.forge] = n + 1; }
@@ -142,6 +157,20 @@ document.addEventListener('click', ev => {
   if (d.set) { if (d.set === 'difficulty') { const k = Object.keys(DIFF); save.difficulty = k[(k.indexOf(save.difficulty) + 1) % k.length]; } else save[d.set] = !save[d.set]; document.body.classList.toggle('lefty', save.lefty); sfx.tap(); }
   persist(); show(screen);
 });
+
+$('map').addEventListener('click', ev => { const g = ev.target.closest('[data-node]'); if (!g) return; unlock(); sfx.tap(); const n = +g.dataset.node;
+  if (n === sel && unlocked(n)) return play(LEVELS[n]); sel = n; render.levels(); });
+function scrollMap() { const box = $('mapScroll'), k = $('map').querySelector('svg').clientWidth / 360;
+  box.scrollTop = 60 + nodeXY(LEVELS[sel].index)[1] * k - box.clientHeight * .55; }
+// first fight: one hint at a time until each thing has been done
+const TIPS = [['DRAG THE LEFT SIDE TO MOVE', () => Math.hypot(input.x, input.y) > .3], ['TAP HIT TO PUNCH', () => game.combo >= 2], ['TAP SCARF TO GRAB ONE', () => game.hero.state === 'whip'], ['TAP DODGE TO ROLL AWAY', () => game.hero.state === 'dodge']];
+let tipAt = 0, tipWait = 0;
+function tips(dt) {
+  const on = !save.tut && level.n === 0 && mode === game && tipAt < TIPS.length;
+  $('tip').hidden = !on; if (!on) return;
+  text('tip', TIPS[tipAt][0]); tipWait += dt;
+  if (tipWait > .8 && TIPS[tipAt][1]()) { tipAt++; tipWait = 0; if (tipAt === TIPS.length) { save.tut = true; persist(); } }
+}
 
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h;
@@ -158,10 +187,10 @@ function frameCamera(dt) {
   if (inFight) {
     const mv = game.mv, running = mode === run;
     tx = h.x * (portrait ? .82 : .45) + (running ? 0 : mv.x * .18); ty = .7; tz = running ? -2.5 : h.z * .5 - .5 + mv.z * .15;
-    wd = portrait ? Math.min(15.5, 8.6 / Math.sqrt(a) * .95) : 11; we = running ? .5 : portrait ? .72 : .6;
+    wd = portrait ? Math.min(15.5, 8.6 / Math.sqrt(a) * .95) : 11; we = running ? .5 : portrait ? .64 : .55;
   } else {
-    tx = h.x + (portrait ? 0 : sheet ? 2.4 : -1.7); ty = sheet ? (portrait ? -.5 : 1) : portrait ? 1.05 : 1.1; tz = h.z;
-    wd = sheet && portrait ? 10.5 : portrait ? 7.6 : 6.6; we = .16;
+    tx = h.x + (portrait ? 0 : sheet ? 2.4 : -1.7); ty = sheet ? (portrait ? -.5 : 1) : portrait ? .8 : 1.1; tz = h.z;
+    wd = sheet && portrait ? 10.5 : portrait ? 7.8 : 6.6; we = .1;
   }
   const k = dt >= 1 ? 1 : 1 - Math.exp(-dt * 6);
   look.x += (tx - look.x) * k; look.y += (ty - look.y) * k; look.z += (tz - look.z) * k; dist += (wd - dist) * k; elev += (we - elev) * k;
@@ -176,7 +205,8 @@ function drawHud(dt) {
   const h = game.hero, running = mode === run;
   $('hp').style.width = h.hp / h.hpMax * 100 + '%';
   text('wave', mode.objective());
-  text('combo', !running && game.combo > 1 ? `${game.combo} HITS` : '');
+  const c = running ? 0 : game.combo; text('hits', c > 1 ? `${c} HITS` : ''); text('grade', c >= 20 ? 'S' : c >= 12 ? 'A' : c >= 6 ? 'B' : c >= 3 ? 'C' : '');
+  tips(dt);
   text('weap', h.rig.heldKind ? `${WEAPON_NAME[h.rig.heldKind]} · ${h.durability}` : '');
   const boss = running ? null : game.enemies.find(e => e.k.boss && e.alive);
   $('boss').hidden = !boss; if (boss) { text('bossName', boss.k.name); $('bossHp').style.width = boss.hp / boss.k.hp * 100 + '%'; }
@@ -220,7 +250,8 @@ function drawArrows(running) {
 }
 let paused = false, last = 0, frames = 0, slowTime = 0;
 document.addEventListener('visibilitychange', () => { paused = document.hidden; last = 0; if (document.hidden && screen === 'play') { clearInput(); show('pause'); } });
-function step(dt) { if (screen !== 'pause') mode.update(dt); game.eye = camera.position; frameCamera(dt); if (screen === 'play') drawHud(dt); }
+function step(dt) { if (screen === 'shop' || screen === 'styles') game.hero.face += dt * .9;
+  if (screen !== 'pause') mode.update(dt); game.eye = camera.position; frameCamera(dt); if (screen === 'play') drawHud(dt); }
 function loop(now) {
   requestAnimationFrame(loop);
   if (paused) return;
@@ -237,7 +268,7 @@ if (!navigator.vibrate) $('set-buzz').hidden = true;
 const bonus = dailyLogin(); record({});
 home(); if (bonus) setTimeout(() => note(`Day ${save.streak} reward: +${bonus} coins`), 1400);
 game.update(1 / 60); renderer.render(scene, camera);
-if (new URLSearchParams(location.search).has('test')) window.__t = { game, run, input, play, home, show, LEVELS, dailyLevel, rushLevel, endlessLevel, mode: () => mode, step, save, audioState, draw: () => renderer.render(scene, camera) };
+if (new URLSearchParams(location.search).has('test')) window.__t = { render: () => show(screen), game, run, input, play, home, show, LEVELS, dailyLevel, rushLevel, endlessLevel, mode: () => mode, step, save, audioState, draw: () => renderer.render(scene, camera) };
 else requestAnimationFrame(loop);
 // hand over from the splash once the first picture is on screen
 setTimeout(() => { const s = $('splash'); s.classList.add('gone'); setTimeout(() => s.remove(), 450); }, Math.max(0, 1100 - performance.now()));

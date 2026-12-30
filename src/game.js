@@ -63,7 +63,7 @@ export class Game {
   reset(level, load) {
     this.clear(); this.load = load; this.dress(load.outfit); this.level = level;
     const start = !!level, L = level || { foes: {}, barrels: 0, place: 'roof' };
-    this.world.set(L.place, this.colour ?? 1);
+    this.world.set(level ? L.place : 'home', level ? this.colour ?? 1 : 1);
     this.barrels = BARRELS.slice(0, L.barrels || 0).map(([x, z]) => makeBarrel(this.scene, x, z));
     this.hazards.set(L); this.mv.set(0, 0, 0);
     const h = this.hero; h.pos.set(0, 0, 1.2); h.face = Math.PI; h.vel.set(0, 0, 0); h.set('free'); h.rig.arm(null); h.rig.root.visible = true; h.rig.root.rotation.set(0, 0, 0);
