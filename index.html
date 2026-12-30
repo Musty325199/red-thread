@@ -65,7 +65,7 @@
   <div class="side left"><button class="round" id="chest"><svg viewBox="0 0 24 24"><path d="M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7C9 7 7 3 9.5 3S12 7 12 7s0-4 2.5-4S15 7 12 7"/></svg><small id="chestSub">CHEST</small></button><button class="round" data-go="goals"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1"/></svg><small>MISSIONS</small></button></div>
   <div class="side right"><button class="round" data-go="goals" data-awards="1"><svg viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 4 3 5 3 5M17 6h3c0 4-3 5-3 5M12 14v4M8 21h8"/></svg><small>AWARDS</small></button><button class="round" data-go="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg><small>SETTINGS</small></button></div>
   <div class="grow"></div>
-  <div class="tabs three"><button class="tab" id="daily">DAILY<small id="dailySub"></small></button><button class="tab" id="rush">BOSS RUSH<small id="rushSub"></small></button><button class="tab" id="endless">ENDLESS<small id="endSub"></small></button></div>
+  <div class="tabs four"><button class="tab" id="daily">DAILY<small id="dailySub"></small></button><button class="tab" id="rush">BOSS RUSH<small id="rushSub"></small></button><button class="tab" id="endless">ENDLESS<small id="endSub"></small></button><button class="tab gold" data-go="modes">MORE<small>MODES</small></button></div>
   <button class="play" id="play"><b>PLAY</b><small id="playSub"></small></button>
 </div>
 <div id="levels" class="screen" hidden>
@@ -95,6 +95,14 @@
   <button class="card" id="arrange"><span><b>Move buttons</b><small>Drag them where your thumbs like</small></span><em>OPEN</em></button><button class="card" data-go="backup"><span><b>Save code</b><small>Keep your progress if you delete the icon</small></span><em>OPEN</em></button>
   <p style="font-size:12px;opacity:.7;padding:8px">No sound? Turn your phone volume up, then tap the screen once.</p></div></div>
 </div>
+<div id="modes" class="screen sheet" hidden>
+  <div class="bar"><button class="icon" data-go="home" aria-label="Back">‹</button><h2>MORE MODES</h2><span class="pill coins">0</span></div>
+  <div class="panel list" id="modeList"></div>
+</div>
+<div id="pages" class="screen sheet" hidden>
+  <div class="bar"><button class="icon" data-go="modes" aria-label="Back">‹</button><h2>STORY PAGES</h2><span class="pill coins">0</span></div>
+  <div class="panel list" id="pageList"></div>
+</div>
 <div id="backup" class="screen sheet" hidden>
   <div class="bar"><button class="icon" data-go="settings" aria-label="Back">‹</button><h2>SAVE CODE</h2><span class="pill coins">0</span></div>
   <div class="panel"><p class="tiny">Copy your code and keep it in your notes. Paste it here later to get everything back.</p>
@@ -115,6 +123,7 @@
   <h2 id="rTitle"></h2><div id="rStars"></div><div id="rStats"></div><div id="rChest"></div><p id="rHint"></p>
   <button class="go" id="next">NEXT LEVEL</button>
   <button class="go" id="again">REPLAY</button>
+  <button class="go" id="secretGo" hidden>SECRET ROOM</button>
   <button class="go ghost" id="share">SHARE PICTURE</button>
   <button class="go ghost" data-go="home">HOME</button>
 </div>

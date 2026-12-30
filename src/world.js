@@ -32,8 +32,11 @@ const PLACES = {
 let place = PLACES.roof;
 const grey = (hex, k) => { const c = new T.Color(hex), l = c.r * .3 + c.g * .55 + c.b * .15; return c.lerp(new T.Color(l, l, l), 1 - k).getHex(); };
 export function makeCrate(scene, x, z, n) {
-  const g = new T.Group(); g.position.set(x, 0, z); const colour = [0xb9824a, 0x2a9d8f, 0x8fd0ff][n % 3];
-  if (n % 3 === 2) { const m = new T.Mesh(new T.BoxGeometry(.12, 1.2, 1.3), new T.MeshBasicMaterial({ color: colour, transparent: true, opacity: .45 })); m.position.y = .65; g.add(m);
+  const g = new T.Group(); g.position.set(x, 0, z); const colour = [0xb9824a, 0x2a9d8f, 0x8fd0ff, 0xffc83a, 0xb06aff][n < 3 ? n : n === 3 ? 3 : 4] ;
+  if (n === 3) { const m = mesh(g, new T.BoxGeometry(.95, .5, .6), 0x7a4a22); m.position.y = .25; const lid = mesh(g, new T.CylinderGeometry(.3, .3, .95, 14, 1, false, 0, Math.PI), colour); lid.rotation.z = Math.PI / 2; lid.position.y = .5;
+    mesh(g, new T.BoxGeometry(.18, .24, .06), 0xffe27a, .5).position.set(0, .42, .32); }
+  else if (n === 4) { const m = mesh(g, new T.BoxGeometry(1, 1.3, .22), 0x2a2340); m.position.y = .65; for (const [x, y, a] of [[-.1, .9, .7], [.12, .65, -.6], [-.05, .4, .5]]) mesh(g, new T.BoxGeometry(.45, .05, .02), colour, 1, false).position.set(x, y, .13), g.children.at(-1).rotation.z = a; }
+  else if (n % 3 === 2) { const m = new T.Mesh(new T.BoxGeometry(.12, 1.2, 1.3), new T.MeshBasicMaterial({ color: colour, transparent: true, opacity: .45 })); m.position.y = .65; g.add(m);
     for (const s of [-.68, .68]) mesh(g, new T.BoxGeometry(.14, 1.3, .08), 0x444a5a).position.set(0, .65, s); }
   else { const m = mesh(g, new T.BoxGeometry(.8, .8, .8), colour); m.position.y = .4; m.rotation.y = .3 + n;
     for (const y of [-.28, .28]) mesh(m, new T.BoxGeometry(.84, .08, .84), 0x4a2f18, 0, false).position.y = y; }

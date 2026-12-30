@@ -113,11 +113,11 @@ h2{font-size:30px;font-weight:900;font-style:italic;line-height:1.05;text-shadow
 
 /* v3 */
 #rank{margin-top:8px;font-weight:800;font-size:13px;color:#ffd45a;text-shadow:0 2px 3px #000}
-.tabs.three{grid-template-columns:repeat(3,1fr);margin:0 0 12px}
+.tabs.four{grid-template-columns:repeat(4,1fr);margin:0 0 12px}
 .tab small{display:block;font-size:10px;color:#ffd45a;margin-top:2px}
 .tab.wide{grid-column:1/-1;padding:10px}
 .tab.on{background:#e52d3f}
-#home .tabs:not(.three){margin-top:14px}
+#home .tabs:not(.four){margin-top:14px}
 #levels .tabs{max-width:none;flex:none;margin:0}
 .card.sub{margin:-4px 0 0 18px;border-style:dashed}
 .list h3{font-size:13px;letter-spacing:.14em;text-align:left;margin-top:6px;opacity:.7}
@@ -134,8 +134,8 @@ h2{font-size:30px;font-weight:900;font-style:italic;line-height:1.05;text-shadow
 #rageBtn{right:122px;bottom:108px;width:70px;height:70px;background:#ff2740!important;border-color:#ffd45a!important;animation:pulse .5s infinite alternate}
 #hitBtn.ready,#dodgeBtn.ready{border-color:#ffd45a!important;animation:pulse .4s infinite alternate}
 #storyText p{font-size:20px;font-weight:800;font-style:italic;line-height:1.4;max-width:320px;margin:0 auto 16px;opacity:0;animation:fade .7s forwards}
-@media (orientation:portrait) and (max-height:700px){h1{font-size:38px}#home .tabs.three{margin-bottom:8px}#home .tab{padding:9px 2px}}
-@media (orientation:landscape) and (max-height:520px){#home{padding-top:6px;padding-bottom:6px}h1{font-size:30px}#rank{margin-top:2px}#home .tabs{max-width:300px;margin:6px 0 0}#home .tabs.three{margin:0 0 6px}#home .tab{padding:7px 2px}#home .go{padding:7px 16px;font-size:20px}}
+@media (orientation:portrait) and (max-height:700px){h1{font-size:38px}#home .tabs.four{margin-bottom:8px}#home .tab{padding:9px 2px}}
+@media (orientation:landscape) and (max-height:520px){#home{padding-top:6px;padding-bottom:6px}h1{font-size:30px}#rank{margin-top:2px}#home .tabs{max-width:300px;margin:6px 0 0}#home .tabs.four{margin:0 0 6px}#home .tab{padding:7px 2px}#home .go{padding:7px 16px;font-size:20px}}
 #chapters{gap:6px;margin-bottom:10px}
 #chapters .tab{font-size:11px;padding:8px 2px}
 
@@ -157,7 +157,7 @@ h1 em{font-size:1.75em;letter-spacing:0;text-indent:0}
 .play small{display:block;font-size:12px;font-weight:800;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .play:active{transform:skewX(-9deg) translateY(4px);box-shadow:0 3px 0 #7c0a19}
 #home{padding-bottom:calc(env(safe-area-inset-bottom) + 92px)}
-#home .tabs.three{margin-bottom:12px}
+#home .tabs.four{margin-bottom:12px}
 .sheet{padding-bottom:calc(env(safe-area-inset-bottom) + 86px);animation:rise .25s ease-out}
 @keyframes rise{from{opacity:0;transform:translateY(24px)}}
 #settings,#goals{padding-bottom:calc(env(safe-area-inset-bottom) + 18px)}
@@ -188,7 +188,7 @@ h1 em{font-size:1.75em;letter-spacing:0;text-indent:0}
   #home{align-items:flex-start;padding-bottom:calc(env(safe-area-inset-bottom) + 66px)}
   h1{font-size:24px;margin-top:2px;letter-spacing:.1em;text-indent:0}h1 em{font-size:1.2em;display:inline;margin-left:8px}.swash{display:none}
   .side{flex-direction:row;top:auto;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:none;gap:14px}.side.left{left:auto;right:150px}.round{width:46px;height:46px}
-  #home .play{max-width:280px}#home .play b{font-size:22px}#home .tabs.three{max-width:280px;margin:0 0 8px}
+  #home .play{max-width:280px}#home .play b{font-size:22px}#home .tabs.four{max-width:280px;margin:0 0 8px}
   .sheet{padding-bottom:calc(env(safe-area-inset-bottom) + 66px)}
   #nav{padding-top:2px;padding-bottom:calc(env(safe-area-inset-bottom) + 2px)}#nav span{display:none}
   #mapScroll{bottom:calc(env(safe-area-inset-bottom) + 50px)}
@@ -213,3 +213,7 @@ body.arranging #pad,body.arranging #stick{visibility:visible!important}
 body.arranging #pad button{display:flex!important;outline:2px dashed #ffd45a;outline-offset:3px}
 #result .go{margin-top:0}
 @media (max-height:700px){#result .go{padding:10px 16px;font-size:19px}}
+
+#home .tabs.four .tab{font-size:12px;padding-left:2px;padding-right:2px}
+#home .tab.gold{background:#d5142c}
+#pageList p{background:#ffffff12;border-radius:14px;padding:12px 14px;margin:0 0 8px;font-size:14px;line-height:1.5;text-align:left}

@@ -11,6 +11,7 @@ import { moves } from './moves.js';
 import { DogRig, DroneRig } from './foes.js';
 import { STYLES } from './rig.js';
 import { makeCrate } from './world.js';
+import { SECRETS, PAGE_AT } from './data.js';
 
 const POWER = { bat: 1, blade: 1.25, hammer: 1.6, spear: 1.15, sticks: .85, chain: 1, bow: 1, knives: 1 };
 const FIRST = { spear: 'poke', sticks: 'tick', chain: 'lash', bow: 'shoot', knives: 'toss' };
@@ -84,6 +85,12 @@ export class Game {
     this.barrels = BARRELS.slice(0, L.barrels || 0).map(([x, z]) => makeBarrel(this.scene, x, z));
     this.hazards.set(L); this.mv.set(0, 0, 0); this.lasers = []; this.captain = false;
     this.crates = [[-5.6, .4], [5.5, 1.2], [-2.6, -3.7]].slice(0, L.crates || 0).map(([x, z], i) => makeCrate(this.scene, x, z, i));
+    this.secretFound = false; this.alarm = false; this.secretCrate = this.lootCrate = null; this.pageHere = false;
+    if (L.n !== undefined && L.crates) {
+      this.pageHere = PAGE_AT.indexOf(L.n) >= 0;
+      if (SECRETS[L.n] !== undefined) { this.secretCrate = makeCrate(this.scene, 0, -4, 4); this.crates.push(this.secretCrate); }
+      else if (L.n % 5 === 3) { this.lootCrate = makeCrate(this.scene, 5.9, -3.6, 3); this.crates.push(this.lootCrate); }
+    }
     const h = this.hero; h.pos.set(0, 0, 1.2); h.face = Math.PI; h.vel.set(0, 0, 0); h.set('free'); h.rig.arm(null); h.rig.root.visible = true; h.rig.root.rotation.set(0, 0, 0);
     Object.assign(h, { hpMax: load.hp, hp: load.hp, safe: 0, cool: 0, dcool: 0, durability: 0, grab: null, alive: true, rage: 0, counterT: 0 }); Object.assign(h.pose, GUARD);
     if (start && load.weapon) { h.rig.arm(load.weapon); h.durability = ({ hammer: 12, bow: 24, knives: 30, sticks: 30 }[load.weapon] || 16) + load.wlevel * 2; }
@@ -100,6 +107,7 @@ export class Game {
       this.total = this.queue.length + (this.hasBoss ? 1 : 0);
       if (L.type === 'rescue') { this.friend = new Actor(this.scene, 'friend', 0, -.6); this.friend.hp = this.friend.hpMax = KINDS.friend.hp; }
       this.feed(true);
+      if (L.type === 'stealth') this.post(L.posts);
     }
     if (!start) { h.face = 0; h.pos.set(0, 0, 0); }
     h.animate(1, idle(0), 30); this.scarf.reset(this.neckPoint());
@@ -116,6 +124,32 @@ export class Game {
     e.slot = (this.made++ * 2.4) % 6.283; e.pos.y = 6 + delay * 5; e.shield = !!(k.shield || k.moves?.includes('shield')); e.special = 3; e.target = this.friend && this.made % 3 === 0 ? 'friend' : 'hero';
     if (e.shield) this.giveShield(e);
     e.animate(1, idle(0, true), 30); this.enemies.push(e); return e;
+  }
+  // ---- silent nights: guards walk their posts until one of them sees you
+  post(posts) {
+    this.hero.pos.set(0, 0, 4);
+    posts.forEach(([x, z, x2, z2], i) => {
+      const e = this.spawn(i % 3 === 2 ? 'shadow' : 'grunt', x, z); e.set('free'); e.pos.y = 0; e.unaware = true; e.route = [V(x, 0, z), V(x2, 0, z2)]; e.leg = 1; e.pause = i * .4; e.face = e.dirTo(e.route[1]);
+      const c = e.cone = new T.Group(), m = new T.Mesh(new T.CircleGeometry(3.4, 24, -Math.PI / 2 - .6, 1.2), new T.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: .2, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2; m.position.y = .03; c.add(m); this.scene.add(c); this.lasers.push(c); c.position.copy(e.pos); c.rotation.y = e.face; e.animate(1, idle(0, true), 30);
+    });
+    this.total = posts.length;
+  }
+  calm(e) { e.unaware = false; if (e.cone) this.scene.remove(e.cone); e.cone = null; }
+  raise() {
+    if (this.alarm) return; this.alarm = true; for (const e of this.enemies) if (e.unaware) { this.calm(e); e.rest = .8 + Math.random(); }
+    this.queue.push('grunt', 'shadow'); this.total += 2; this.wait = 2; this.hooks.toast('SEEN! HERE THEY COME'); sfx.warn(); sfx.boom(); this.shake = .3;
+  }
+  patrol(e, dt) {
+    e.t += dt; e.time += dt; let pose = idle(e.time, true);
+    const to = e.route[e.leg];
+    if ((e.pause -= dt) <= 0) {
+      if (e.dist(to) < .15) { e.leg = 1 - e.leg; e.pause = 1.4; }
+      else { e.face = turn(e.face, e.dirTo(to), 1 - Math.exp(-dt * 5)); e.pos.x += Math.sin(e.face) * 1.15 * dt; e.pos.z += Math.cos(e.face) * 1.15 * dt; e.phase = (e.phase || 0) + dt * 5; pose = run(e.phase, true); }
+    } else if (e.pause < .9) e.face = turn(e.face, e.dirTo(to), 1 - Math.exp(-dt * 4));
+    e.cone.position.copy(e.pos); e.cone.rotation.y = e.face; e.animate(dt, pose, 12);
+    const h = this.hero, d = e.dist(h.pos);
+    if (this.running && h.alive && this.over === null && d < 3.4 && (d < .65 || Math.cos(e.dirTo(h.pos) - e.face) > Math.cos(.6))) this.raise();
   }
   makeFriend(x, z) { const a = new Actor(this.scene, 'friend', x, z); a.hits = 0; a.animate(1, idle(0), 30); return a; }
   giveShield(e) {
@@ -255,10 +289,14 @@ export class Game {
   }
   damage(e, dmg, dir, push, down) {
     if (!e.alive) return;
+    if (e.unaware) {
+      const behind = this.hero.dist(e.pos) < 2.4 && Math.cos(e.dirTo(this.hero.pos) - e.face) < .35;
+      if (behind) { dmg = 9999; this.hooks.toast('TAKEDOWN'); this.calm(e); } else this.raise();
+    }
     e.hp -= dmg; this.combo++; this.comboT = 2.4; this.best = Math.max(this.best, this.combo);
     const p = V(e.pos.x - Math.sin(dir) * .2, 1.25, e.pos.z - Math.cos(dir) * .2), big = dmg >= 16;
     this.fx.sparks(p, big ? 0xffc23a : 0xffffff, big ? 16 : 8, big ? 8 : 5); this.fx.ring(p, 0xffffff, .1, big ? 1.1 : .6, .18, false);
-    this.hooks.number(p, dmg, big);
+    if (dmg < 9999) this.hooks.number(p, dmg, big);
     if (dmg > 4 && Math.random() < .5) sfx.grunt(e.rig.style.size > 1.1 ? .7 : e.k.body === 'dog' ? 1.7 : 1);
     if (dmg > 4) { big ? sfx.heavy() : sfx.hit(); this.stop = big ? .08 : .04; this.shake = Math.max(this.shake, big ? .22 : .08); }
     e.beat = e.time - (e.hitAt ?? -9) < 1 ? (e.beat || 0) + 1 : 1; e.hitAt = e.time;
@@ -301,6 +339,9 @@ export class Game {
   smash(c) {
     c.alive = false; this.scene.remove(c.g); sfx.crack(); this.shake = Math.max(this.shake, .2);
     const p = V(c.pos.x, .6, c.pos.z); this.fx.sparks(p, c.colour, 26, 8); this.fx.sparks(p, 0xffffff, 8, 5); this.fx.ring(V(p.x, .05, p.z), c.colour, .3, 1.3, .3);
+    if (c === this.secretCrate) { this.secretFound = true; this.hooks.toast('YOU FOUND A SECRET ROOM'); return; }
+    if (c === this.lootCrate) { this.hooks.loot(); return; }
+    if (this.pageHere) { this.pageHere = false; this.hooks.page(); }
     if (c.n % 2) this.dropItem(c.pos); else this.dropHealth(c.pos);
   }
   explode(b, mine) {
@@ -343,11 +384,12 @@ export class Game {
     if (this.over !== null) return;
     this.over = won;
     this.hooks.over(won, { kos: this.kos, best: this.best, hp: this.hero.hp / this.hero.hpMax * 100, barrel: this.barrelKos, ringout: this.ringouts, back: this.returned, boss: this.bossKos,
-      falls: 0, style: this.style(), friend: this.friend ? this.friend.hp / this.friend.hpMax * 100 : 0, time: this.clock });
+      falls: 0, silent: !this.alarm, secret: this.secretFound, style: this.style(), friend: this.friend ? this.friend.hp / this.friend.hpMax * 100 : 0, time: this.clock });
   }
   win() { this.hero.set('win', .5); for (const e of [...this.enemies]) if (e.alive) this.damage(e, 9999, this.hero.dirTo(e.pos), 6, true); this.end(true); }
   objective() {
     const L = this.level;
+    if (L.type === 'stealth') return `${this.alarm ? 'YOU WERE SEEN' : 'UNSEEN'} · ${this.remaining} LEFT`;
     if (L.type === 'survive') return `SURVIVE ${Math.max(0, Math.ceil(L.survive - this.clock))}s`;
     if (L.type === 'ringout') return `OFF THE ROOF ${Math.min(this.ringouts, L.ringout)}/${L.ringout}`;
     if (L.type === 'endless') return `TIME ${Math.floor(this.clock)}s · KO ${this.kos}`;
@@ -356,6 +398,7 @@ export class Game {
   flow(dt) {
     const L = this.level, alive = this.enemies.filter(e => e.alive).length;
     this.clock += dt;
+    if (L.type === 'stealth') { this.wait -= dt; if (this.queue.length && this.wait <= 0) { this.feed(); this.wait = 2; } if (!this.remaining) { this.wait = Math.min(this.wait, 1); if (this.wait <= 0) this.win(); } return; }
     if (L.type === 'survive') {
       if (this.clock >= L.survive - 20 && !this.bossOut && this.hasBoss) this.callBoss();
       if (this.clock >= L.survive) return this.win();
@@ -434,6 +477,7 @@ export class Game {
     h.animate(dt, target, rate);
   }
   updateEnemy(e, dt) {
+    if (e.unaware && e.alive) return this.patrol(e, dt);
     e.t += dt; e.time += dt;
     const h = this.hero, f = this.friend, prey = e.target === 'friend' && f && f.hp > 0 ? f : h, d = e.dist(prey.pos), live = this.running && h.alive && this.over === null;
     let target, rate = 14;

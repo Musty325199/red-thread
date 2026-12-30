@@ -32,7 +32,7 @@ export const BOSSES = [
   boss('STONE HEAD',     620, 0x8b8f9c, 0x41444f, 0x35e0ff, 1.55, 2.1,  'hammer', ['slam', 'shield']),
   boss('THE WIDOW',      520, 0x1f1b2a, 0xb13a8e, 0xff7ad9, 1.3,  1.15, 'blade',  ['blink', 'spin', 'arrows'], { speed: 3.5 }),
   boss('THE COLLECTOR',  640, 0xc9a227, 0x4a3805, 0xffffff, 1.48, 1.8,  'hammer', ['charge', 'call', 'lob'], { horns: true }),
-  boss('THE DRAINER',    820, 0x15131f, 0x6c4bd6, 0xc9a0ff, 1.62, 1.95, 'hammer', ['slam', 'call', 'blink', 'lob'], { horns: true }),
+  boss('MARROW, THE DRAINER',    820, 0x15131f, 0x6c4bd6, 0xc9a0ff, 1.62, 1.95, 'hammer', ['slam', 'call', 'blink', 'lob'], { horns: true }),
 ];
 
 const L = (name, goal, o) => ({ name, goal, place: 'roof', type: 'fight', cap: 4, barrels: 2, goals: [['hp', 50], ['combo', 8]], ...o });
@@ -147,18 +147,29 @@ export const OUTFITS = [
   { id: 'ronin',   name: 'Ronin',     price: 800,  body: 0xeadfc6, joint: 0x7a1f28, eye: 0x1c1c28, hat: 'straw' },
   { id: 'night',   name: 'Night Mask', price: 1000, body: 0xa9b8d8, joint: 0x1c2340, eye: 0xffffff, hat: 'mask' },
   { id: 'gold',    name: 'Gold Heart', price: 2000, body: 0xffd45a, joint: 0x6b4608, eye: 0xffffff, hat: 'band' },
+  { id: 'jade',    name: 'Jade Ghost', secret: 'Secret room in chapter 1', body: 0x9ff0cc, joint: 0x0f5c46, eye: 0xffffff, hat: 'hood' },
+  { id: 'ember',   name: 'Ember',      secret: 'Secret room in chapter 2', body: 0xff8a3c, joint: 0x3a1408, eye: 0xfff2a0, hat: 'mask' },
+  { id: 'void',    name: 'Void Walker', secret: 'Secret room in chapter 3', body: 0x3a2a6a, joint: 0xc9a0ff, eye: 0xffffff, hat: 'straw' },
+  { id: 'dawn',    name: 'New Dawn',   secret: 'Finish the story', body: 0xfff4d6, joint: 0xff5a7a, eye: 0x1c1c28, hat: 'band' },
 ];
 export const STORY = {
-  16: ['The rain came down black.', 'He was never one man. He was a whole company of them.'],
-  32: ['Every light is out.', 'You are the only colour left. Finish it.'],
   0:  ['The city woke up grey.', 'Someone is draining every colour out of it.', 'One red scarf survived. Yours.'],
-  4:  ['The gangs work for someone.', 'The fastest way to him is over the roofs.'],
-  8:  ['Colour is coming back to the streets you cleared.', 'He has noticed. He is sending worse.'],
+  4:  ['The gangs work for someone they call Marrow.', 'The fastest way to him is over the roofs.'],
+  8:  ['Colour is coming back to the streets you cleared.', 'Marrow has noticed. He is sending worse.'],
   12: ['His tower is close.', 'Hold on through the night.'],
-  15: ['There he is. The Drainer.', 'Take it all back.'],
+  15: ['MARROW: "A red thread. I missed one."', 'Take it all back.'],
+  16: ['The rain came down black.', 'He was never one man. He was a whole company of them.'],
+  24: ['A guard talks before he runs.', '"Marrow keeps the colours in bottles."'],
+  32: ['Every light is out.', 'MARROW: "You want the city back? Come and drink it."'],
+  48: ['The docks smell of paint.', 'Crates of stolen blue, stolen green, stolen gold.'],
+  63: ['MARROW: "I was grey before any of you."', 'MARROW: "Why should you keep what I never had?"'],
+  64: ['You know why now.', 'It does not give him the right.'],
+  80: ['The last climb.', 'Every colour you freed is waiting on you.'],
+  95: ['Marrow stands alone on the final roof.', 'MARROW: "Take it then. All of it."', 'End this.'],
 };
+export const ENDING = ['Marrow falls to his knees. The bottles break.', 'Colour floods down every street at once.', 'He looks at his own hands. For the first time, they are not grey.', 'You loosen the red scarf, and leave him a single thread.', 'THE END'];
 const fresh = () => ({ coins: 0, stars: [], weapons: ['fists'], weapon: null, up: { health: 0, power: 0, scarf: 0 }, moves: [], outfits: ['classic'], outfit: 'classic',
-  difficulty: 'normal', best: 0, wlevel: {}, total: {}, got: [], mission: {}, streak: 0, lastDay: '', chest: { wins: 0 }, layout: {}, psize: 1, tut: false, rush: -1, xp: 0, daily: '', seen: [], sound: true, music: true, buzz: true, lefty: false });
+  difficulty: 'normal', best: 0, wlevel: {}, total: {}, got: [], mission: {}, streak: 0, lastDay: '', chest: { wins: 0 }, layout: {}, psize: 1, bike: 0, truck: 0, sneak: 0, tower: 0, pages: [], loot: [], ended: false, weekly: { id: '', have: {}, done: {} }, tut: false, rush: -1, xp: 0, daily: '', seen: [], sound: true, music: true, buzz: true, lefty: false });
 export const save = fresh();
 try {
   Object.assign(save, JSON.parse(localStorage.getItem('rt.save') || '{}'));
@@ -180,3 +191,34 @@ export const loadout = () => ({
   hp: 110 + save.up.health * 20, power: 1 + save.up.power * .12, cool: .9 - save.up.scarf * .11, moves: save.moves,
   weapon: save.weapon, wlevel: save.wlevel[save.weapon] || 0, outfit: OUTFITS.find(o => o.id === save.outfit) || OUTFITS[0], diff: DIFF[save.difficulty] || DIFF.normal,
 });
+
+// ---- side modes
+const mode = (o) => ({ goals: [], foes: {}, barrels: 0, crates: 0, chapter: 0, index: 0, type: 'fight', place: 'roof', ...o });
+export const rideLevel = (kind, stage) => mode({ type: 'ride', ride: kind, stage, place: 'highway', name: `${kind === 'bike' ? 'Bike' : 'Truck'} Chase ${stage}`, goal: kind === 'bike' ? 'Kick the riders off' : 'Wreck the truck', index: Math.min(15, stage * 2) });
+const POSTS = [[-4.5, -2.5, -4.5, 1], [4.5, -3, 4.5, .5], [-1.5, -3.2, 2, -3.2], [-2.5, -.5, 2.5, -.5], [1, 1.2, 5, 1.2], [-5.5, -3.4, -1.5, -1.5], [5.5, -1, 2, -2.2], [-5, 1.3, -1, 1.3]];
+export const sneakLevel = n => mode({ type: 'stealth', sneak: n, name: `Silent Night ${n}`, goal: 'Take them from behind', place: ['temple', 'harbour', 'factory', 'roof', 'snow'][(n - 1) % 5], index: Math.min(15, n + 2), chapter: Math.min(5, Math.floor((n - 1) / 8)),
+  posts: Array.from({ length: Math.min(8, 3 + Math.floor(n / 2)) }, (_, i) => POSTS[(i * 3 + n) % POSTS.length]) });
+export const towerLevel = (floor, hp) => {
+  const foes = { grunt: 3 + Math.min(6, floor), shadow: Math.min(5, floor - 1) }, extra = ['shield', 'thrower', 'dog', 'archer', 'ninja', 'bomber', 'gunner', 'brute', 'drone', 'guard'];
+  extra.slice(0, Math.max(0, floor - 2)).forEach(k => { foes[k] = 1 + Math.floor(floor / 12); });
+  return mode({ tower: floor, hpFrac: hp, name: `Tower floor ${floor}`, goal: floor % 5 ? 'Clear the floor' : 'A boss holds this floor', foes, place: ['factory', 'subway', 'market', 'temple', 'sky'][Math.floor((floor - 1) / 3) % 5], index: Math.min(15, floor), chapter: Math.min(5, Math.floor((floor - 1) / 6)), boss: floor % 5 ? undefined : (floor - 1) % 16, barrels: floor % 2 ? 2 : 0, crates: 1, cap: 4 });
+};
+export const secretLevel = k => mode({ secretRoom: k, name: 'Secret Room', goal: 'Beat the keepers', place: ['temple', 'factory', 'sky'][k], index: 8, chapter: k, foes: { ninja: 3 + k, guard: 1 + k, shadow: 3 }, crates: 2, cap: 4 });
+export const SECRET_OUTFIT = ['jade', 'ember', 'void'];
+export const SECRETS = { 2: 0, 21: 1, 36: 2 };                       // level number -> which room
+export const PAGES = [
+  'Page 1. "Marrow was a sign painter. The best in the city."', 'Page 2. "One morning he could not see red any more."', 'Page 3. "Then blue. Then yellow. The doctors shrugged."',
+  'Page 4. "He kept painting from memory. People laughed at the colours."', 'Page 5. "His shop closed the week the city put up new neon."', 'Page 6. "He built the first bottle from an old paint tin."',
+  'Page 7. "It drank the red from a bus stop. He saw it again for one hour."', 'Page 8. "One hour was not enough. It was never enough."', 'Page 9. "He paid the gangs in bright things. They came running."',
+  'Page 10. "A girl gave him a red scarf once, so he would remember."', 'Page 11. "He threw it from the tower roof."', 'Page 12. "Someone caught it."',
+];
+export const PAGE_AT = LEVELS.filter(l => l.crates).filter((l, i) => i % 7 === 3).slice(0, PAGES.length).map(l => l.n);
+export const WEEKLY = [['floor', 'Reach tower floor 6', 6, 900], ['chase', 'Win 3 chases', 3, 900], ['sneak', 'Finish 2 silent nights unseen', 2, 900], ['kos', 'Knock out 250 enemies', 250, 1200]];
+export function weekly() { if (save.weekly.id !== week()) save.weekly = { id: week(), have: {}, done: {} }; return save.weekly; }
+// count this week's progress and pay out what has just been finished
+export function weekCount(add) {
+  const w = weekly(), paid = [];
+  for (const [k, n] of Object.entries(add)) w.have[k] = k === 'floor' ? Math.max(w.have[k] || 0, n) : (w.have[k] || 0) + n;
+  for (const [k, text, n, reward] of WEEKLY) if (!w.done[k] && (w.have[k] || 0) >= n) { w.done[k] = true; save.coins += reward; paid.push([text, reward]); }
+  return paid;
+}
